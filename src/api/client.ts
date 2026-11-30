@@ -335,6 +335,9 @@ export async function getDashboardData(): Promise<DashboardData> {
   }
   const etatsCounts = Array.from(etatsMap.entries()).map(([etat, count]) => ({ etat, count }));
 
+  const chantiersPretAFabriquer = actifs.filter((ch) => ch.etat === 'Prêt à Fabriquer');
+  const chantiersPretAPoser = actifs.filter((ch) => ch.etat === 'Prêt à Poser');
+
   const chantiersIncomplets = actifs
     .filter((ch) => (ch.numero === '' || ch.montant_marche === null) && ch.etat !== 'Facturé')
     .slice(0, 20);
@@ -342,7 +345,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   const commandesIncompletes = (throwIfError(cmdIncompleteRes) || [])
     .filter((c: any) => isChantierNonArchive(c.chantiers))
     .filter((c: any) => !c.date_livraison || !c.fournisseur)
-    .slice(0, 20)
+    .slice(0, 50)
     .map(enrichCommande);
 
   const allPlanning = (throwIfError(planRes) || [])
@@ -371,6 +374,8 @@ export async function getDashboardData(): Promise<DashboardData> {
     today,
     etatsCounts,
     deptActifs: deptRes.count || 0,
+    chantiersPretAFabriquer,
+    chantiersPretAPoser,
     aCompleter: {
       chantiers: chantiersIncomplets,
       commandes: commandesIncompletes,
@@ -388,7 +393,7 @@ export async function getGlobalSidebarCounts() {
     supabase.from('chantiers').select('id', { count: 'exact', head: true }).eq('statut_archive', 'Actif'),
     supabase
       .from('commandes')
-      .select('id, date_livraison, chantiers!left(statut_archive)')
+      .select('id, chantiers!left(statut_archive)')
       .not('statut_livraison', 'in', '("Reçu","Annulé")'),
     supabase
       .from('taches')
@@ -401,16 +406,13 @@ export async function getGlobalSidebarCounts() {
       .in('statut', ['Devis', 'Accepté']),
   ]);
 
-  const activeCmds = (cmdRes.data || []).filter((c: any) => isChantierNonArchive(c.chantiers));
-  const cmdActives = activeCmds.length;
-  const commandesSansDate = activeCmds.filter((c: any) => !c.date_livraison).length;
+  const cmdActives = (cmdRes.data || []).filter((c: any) => isChantierNonArchive(c.chantiers)).length;
   const tachesActives = (tachesRes.data || []).filter((t: any) => isChantierNonArchive(t.chantiers)).length;
 
   return {
     chantiers: chRes.count || 0,
     archives: archRes.count || 0,
     commandesAttente: cmdActives,
-    commandesSansDate,
     tachesOuvertes: tachesActives,
     deptActifs: deptRes.count || 0,
   };
@@ -606,7 +608,6 @@ export async function listCommandes(opts?: {
   destination?: string;
   fournisseur?: string;
   statut_livraison?: string;
-  sansDateOnly?: boolean;
   q?: string;
 }): Promise<Commande[]> {
   let req = supabase
@@ -624,12 +625,6 @@ export async function listCommandes(opts?: {
   if (opts?.statut_livraison && opts.statut_livraison !== 'Tous') {
     req = req.eq('statut_livraison', opts.statut_livraison);
   }
-  if (opts?.sansDateOnly) {
-    req = req.is('date_livraison', null);
-    if (!opts.statut_livraison || opts.statut_livraison === 'Tous') {
-      req = req.not('statut_livraison', 'in', '("Reçu","Annulé")');
-    }
-  }
 
   let list = (throwIfError(await req) || []).map(enrichCommande);
 
@@ -643,15 +638,6 @@ export async function listCommandes(opts?: {
         (c.chantier_numero || '').toLowerCase().includes(q) ||
         (c.chantier_designation || '').toLowerCase().includes(q)
     );
-  }
-
-  if (opts?.sansDateOnly) {
-    return list.sort((a, b) => {
-      const da = a.date_commande || '9999-12-31';
-      const db = b.date_commande || '9999-12-31';
-      if (da !== db) return da.localeCompare(db);
-      return a.id - b.id;
-    });
   }
 
   const orderWeight: Record<string, number> = {

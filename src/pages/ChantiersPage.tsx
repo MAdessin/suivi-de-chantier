@@ -34,7 +34,7 @@ import {
   updateTache,
   uploadAttachment,
 } from '../api/client';
-import { computeChantierReadiness, JALONS_CHANTIER } from '../lib/domain';
+import { JALONS_CHANTIER } from '../lib/domain';
 import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, ChantierDetail, Commande, PieceJointe } from '../types';
 
@@ -398,9 +398,7 @@ export function ChantiersPage({
                       <td colSpan={7} className="empty-state">Aucun chantier trouvé.</td>
                     </tr>
                   ) : (
-                    chantiers.map((ch) => {
-                      const readiness = computeChantierReadiness(ch);
-                      return (
+                    chantiers.map((ch) => (
                       <tr key={ch.id} className="clickable" onClick={() => loadDetail(ch.id)}>
                         <td>
                           {ch.numero ? <span className="num-badge">{ch.numero}</span> : <span className="text-muted">—</span>}
@@ -417,11 +415,6 @@ export function ChantiersPage({
                         </td>
                         <td>
                           <div className="cmd-stack">
-                            {readiness.fab.allGreen && readiness.fab.greenDate && (
-                              <span className="badge green" style={{ alignSelf: 'flex-start' }}>
-                                ✓ Tout au vert · {formatDateFr(readiness.fab.greenDate)}
-                              </span>
-                            )}
                             {(ch.commandes_fab || []).map((c) => (
                               <span key={c.id} className={`cmd-pill ${c.meta.tone}`}>
                                 <strong>{c.article}</strong> · {c.meta.fournisseur} · {c.meta.label}
@@ -431,11 +424,6 @@ export function ChantiersPage({
                         </td>
                         <td>
                           <div className="cmd-stack">
-                            {readiness.pose.allGreen && readiness.pose.greenDate && (
-                              <span className="badge green" style={{ alignSelf: 'flex-start' }}>
-                                ✓ Tout au vert · {formatDateFr(readiness.pose.greenDate)}
-                              </span>
-                            )}
                             {(ch.commandes_pose || []).map((c) => (
                               <span key={c.id} className={`cmd-pill ${c.meta.tone}`}>
                                 <strong>{c.article}</strong> · {c.meta.fournisseur} · {c.meta.label}
@@ -457,8 +445,7 @@ export function ChantiersPage({
                           {formatEuro(ch.montant_marche)}
                         </td>
                       </tr>
-                      );
-                    })
+                    ))
                   )}
                 </tbody>
               </table>
@@ -524,9 +511,7 @@ export function ChantiersPage({
                     Déposer ici pour passer en « {etat} »
                   </div>
                 )}
-                {cols.map((ch) => {
-                  const readiness = computeChantierReadiness(ch);
-                  return (
+                {cols.map((ch) => (
                     <div
                       key={ch.id}
                       draggable
@@ -557,26 +542,19 @@ export function ChantiersPage({
                       </div>
                       <div style={{ fontWeight: 600 }}>{ch.designation}</div>
                       <div className="flex-row text-sm text-muted" style={{ flexWrap: 'wrap' }}>
-                        {readiness.fab.totalCount > 0 && (
-                          <span className={`badge ${readiness.fab.allGreen ? 'green' : ''}`}>
-                            Fab {readiness.fab.receivedCount}/{readiness.fab.totalCount}
-                            {readiness.fab.allGreen && readiness.fab.greenDate
-                              ? ` · ✓ ${formatDateFr(readiness.fab.greenDate).slice(0, 5)}`
-                              : ''}
+                        {(ch.commandes_fab?.length || 0) > 0 && (
+                          <span className="badge">
+                            Fab: {ch.commandes_fab?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_fab?.length}
                           </span>
                         )}
-                        {readiness.pose.totalCount > 0 && (
-                          <span className={`badge ${readiness.pose.allGreen ? 'green' : ''}`}>
-                            Pose {readiness.pose.receivedCount}/{readiness.pose.totalCount}
-                            {readiness.pose.allGreen && readiness.pose.greenDate
-                              ? ` · ✓ ${formatDateFr(readiness.pose.greenDate).slice(0, 5)}`
-                              : ''}
+                        {(ch.commandes_pose?.length || 0) > 0 && (
+                          <span className="badge">
+                            Pose: {ch.commandes_pose?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_pose?.length}
                           </span>
                         )}
                       </div>
                     </div>
-                  );
-                })}
+                ))}
               </div>
             );
           })}

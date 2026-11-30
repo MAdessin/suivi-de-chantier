@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarCheck2, CalendarClock, CheckCircle2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
 import {
   createCommande,
   deleteCommande,
@@ -117,14 +117,9 @@ export function CommandesPage({
         </div>
         <div className="header-actions">
           {onNavigate && (
-            <>
-              <button type="button" className="btn" onClick={() => onNavigate('commandes-a-dater')}>
-                <CalendarClock size={15} /> Dates à déterminer
-              </button>
-              <button type="button" className="btn" onClick={() => onNavigate('chronologie')}>
-                <CalendarCheck2 size={15} /> Chronologie
-              </button>
-            </>
+            <button type="button" className="btn" onClick={() => onNavigate('chronologie')}>
+              <CalendarCheck2 size={15} /> Chronologie
+            </button>
           )}
           <input ref={jsonUploadRef} type="file" accept=".json,application/json" hidden onChange={handleImportJsonFile} />
           <button type="button" className="btn" onClick={() => jsonUploadRef.current?.click()}>

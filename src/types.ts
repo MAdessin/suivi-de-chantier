@@ -246,6 +246,8 @@ export interface DashboardData {
   today: string;
   etatsCounts: { etat: string; count: number }[];
   deptActifs: number;
+  chantiersPretAFabriquer: Pick<Chantier, 'id' | 'numero' | 'designation' | 'etat' | 'montant_marche'>[];
+  chantiersPretAPoser: Pick<Chantier, 'id' | 'numero' | 'designation' | 'etat' | 'montant_marche'>[];
   aCompleter: {
     chantiers: Pick<Chantier, 'id' | 'numero' | 'designation' | 'etat' | 'montant_marche'>[];
     commandes: Commande[];

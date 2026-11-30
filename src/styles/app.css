@@ -204,13 +204,6 @@ button:disabled {
   color: var(--muted);
 }
 
-.nav-count.amber {
-  background: var(--tone-amber-bg);
-  color: var(--tone-amber-fg);
-  border-color: var(--tone-amber-border);
-  font-weight: 700;
-}
-
 .sidebar-footer {
   margin-top: auto;
   padding-top: 12px;
@@ -1369,14 +1362,7 @@ button:disabled {
   gap: 6px;
 }
 
-/* Chronologie & Dates à déterminer */
-.date-validate-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
+/* Chronologie */
 .chrono-date-group {
   display: flex;
   flex-direction: column;

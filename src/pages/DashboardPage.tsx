@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   ClipboardList,
   FileText,
+  HardHat,
   Package,
   Truck,
+  Wrench,
 } from 'lucide-react';
 import {
   formatDateFr,
@@ -16,24 +18,32 @@ import {
   updatePlanning,
   updateTache,
 } from '../api/client';
-import type { DashboardData } from '../types';
+import { CommandeDetailDrawer } from '../components/CommandeDetailDrawer';
 import type { NavTab } from '../components/Layout';
+import type { AppConfig, Chantier, Commande, DashboardData } from '../types';
 
 interface DashboardPageProps {
+  config: AppConfig;
+  chantiers: Chantier[];
   etatsChantier: string[];
   onNavigate: (tab: NavTab, targetId?: number) => void;
   onFilterChantierEtat: (etat: string) => void;
+  onEditBon: (cmd: Commande) => void;
   onRefreshCounts: () => void;
 }
 
 export function DashboardPage({
+  config,
+  chantiers,
   etatsChantier,
   onNavigate,
   onFilterChantierEtat,
+  onEditBon,
   onRefreshCounts,
 }: DashboardPageProps) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedCommande, setSelectedCommande] = useState<Commande | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -113,6 +123,86 @@ export function DashboardPage({
       </div>
 
       <div className="cockpit-grid">
+        {/* Prêt à Fabriquer */}
+        <section className="panel">
+          <div className="panel-head">
+            <h2>
+              <Wrench size={16} />
+              Prêt à Fabriquer ({data.chantiersPretAFabriquer.length})
+            </h2>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onFilterChantierEtat('Prêt à Fabriquer')}
+            >
+              Tout voir
+            </button>
+          </div>
+          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {data.chantiersPretAFabriquer.length === 0 ? (
+              <div className="empty-state">Aucun chantier prêt à fabriquer.</div>
+            ) : (
+              data.chantiersPretAFabriquer.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  className="nav-item"
+                  style={{ border: '1px solid var(--line)' }}
+                  onClick={() => onNavigate('chantiers', ch.id)}
+                >
+                  <span className="nav-item-left" style={{ minWidth: 0 }}>
+                    {ch.numero ? <span className="num-badge">{ch.numero}</span> : <span className="badge amber">Sans N°</span>}
+                    <span className="truncate-inline" style={{ maxWidth: 260 }} title={ch.designation}>
+                      {ch.designation}
+                    </span>
+                  </span>
+                  <span className="tabular text-muted text-sm">{formatEuro(ch.montant_marche)}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* Prêt à Poser */}
+        <section className="panel">
+          <div className="panel-head">
+            <h2>
+              <HardHat size={16} />
+              Prêt à Poser ({data.chantiersPretAPoser.length})
+            </h2>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onFilterChantierEtat('Prêt à Poser')}
+            >
+              Tout voir
+            </button>
+          </div>
+          <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {data.chantiersPretAPoser.length === 0 ? (
+              <div className="empty-state">Aucun chantier prêt à poser.</div>
+            ) : (
+              data.chantiersPretAPoser.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  className="nav-item"
+                  style={{ border: '1px solid var(--line)' }}
+                  onClick={() => onNavigate('chantiers', ch.id)}
+                >
+                  <span className="nav-item-left" style={{ minWidth: 0 }}>
+                    {ch.numero ? <span className="num-badge">{ch.numero}</span> : <span className="badge amber">Sans N°</span>}
+                    <span className="truncate-inline" style={{ maxWidth: 260 }} title={ch.designation}>
+                      {ch.designation}
+                    </span>
+                  </span>
+                  <span className="tabular text-muted text-sm">{formatEuro(ch.montant_marche)}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+
         {/* Tâches urgentes */}
         <section className="panel">
           <div className="panel-head">
@@ -193,7 +283,7 @@ export function DashboardPage({
               <table className="data-table">
                 <tbody>
                   {data.livraisonsProches.slice(0, 10).map((c) => (
-                    <tr key={c.id}>
+                    <tr key={c.id} className="clickable" onClick={() => setSelectedCommande(c)}>
                       <td>
                         <div className="flex-row">
                           {c.chantier_numero && <span className="num-badge">{c.chantier_numero}</span>}
@@ -206,7 +296,7 @@ export function DashboardPage({
                       <td>
                         <span className={`badge ${c.meta.tone}`}>{c.meta.label}</span>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -269,19 +359,24 @@ export function DashboardPage({
                       Commandes sans date ou fournisseur ({data.aCompleter.commandes.length})
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {data.aCompleter.commandes.slice(0, 6).map((cmd) => (
+                      {data.aCompleter.commandes.map((cmd) => (
                         <button
                           key={cmd.id}
                           type="button"
                           className="nav-item"
                           style={{ border: '1px solid var(--line)' }}
-                          onClick={() => onNavigate('commandes-a-dater', cmd.id)}
+                          onClick={() => setSelectedCommande(cmd)}
                         >
-                          <span className="nav-item-left">
+                          <span className="nav-item-left" style={{ minWidth: 0 }}>
                             <Package size={14} />
-                            <span>{cmd.chantier_numero ? `${cmd.chantier_numero} · ` : ''}{cmd.article}</span>
+                            <span className="truncate-inline" style={{ maxWidth: 260 }}>
+                              {cmd.chantier_numero ? `${cmd.chantier_numero} · ` : ''}{cmd.article}
+                            </span>
                           </span>
-                          <span className="badge amber">{cmd.fournisseur || 'Fournisseur ?'}</span>
+                          <span className="flex-row" style={{ gap: 4, flexShrink: 0 }}>
+                            {!cmd.fournisseur && <span className="badge amber">Fournisseur ?</span>}
+                            {!cmd.date_livraison && <span className="badge amber">Date à déterminer</span>}
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -377,6 +472,19 @@ export function DashboardPage({
           </div>
         </section>
       </div>
+
+      <CommandeDetailDrawer
+        commande={selectedCommande}
+        config={config}
+        chantiers={chantiers}
+        onClose={() => setSelectedCommande(null)}
+        onUpdated={() => {
+          load();
+          onRefreshCounts();
+        }}
+        onEditBon={onEditBon}
+        onNavigateChantier={(chId) => onNavigate('chantiers', chId)}
+      />
     </div>
   );
 }

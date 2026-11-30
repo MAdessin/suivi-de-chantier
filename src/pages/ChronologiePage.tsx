@@ -30,12 +30,11 @@ interface ChronologiePageProps {
   config: AppConfig;
   onEditBon: (cmd: Commande) => void;
   onNavigateChantier: (chantierId: number) => void;
-  onNavigateADater: () => void;
   onRefreshCounts: () => void;
 }
 
 type ChronoViewMode = 'date-chantier' | 'chantier';
-type QuickFilter = 'Tous' | 'suggestions' | 'pending' | 'green';
+type QuickFilter = 'Tous' | 'suggestions' | 'pending' | 'green' | 'tbd';
 
 interface EnrichedChantier {
   chantier: Chantier;
@@ -75,7 +74,6 @@ export function ChronologiePage({
   config,
   onEditBon,
   onNavigateChantier,
-  onNavigateADater,
   onRefreshCounts,
 }: ChronologiePageProps) {
   const { notify } = useToast();
@@ -86,7 +84,7 @@ export function ChronologiePage({
   const [etatFilter, setEtatFilter] = useState('Tous');
   const [destFilter, setDestFilter] = useState<'Toutes' | 'Fab' | 'Pose'>('Toutes');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('Tous');
-  const [sortAsc, setSortAsc] = useState(true);
+  const [sortAsc, setSortAsc] = useState(false);
   const today = useMemo(() => todayIso(), []);
 
   const load = async (): Promise<Chantier[]> => {
@@ -168,6 +166,12 @@ export function ChronologiePage({
           const hasPending = destCommandes.some((c) => c.statut_livraison !== 'Reçu');
           if (!hasPending) return false;
         }
+        if (quickFilter === 'tbd') {
+          const hasTbd = destCommandes.some(
+            (c) => c.statut_livraison !== 'Reçu' && !c.date_livraison
+          );
+          if (!hasTbd) return false;
+        }
         if (quickFilter === 'green') {
           const relevantAllGreen =
             destFilter === 'Fab'
@@ -189,6 +193,9 @@ export function ChronologiePage({
 
     for (const { chantier, readiness, destCommandes } of filteredChantiers) {
       for (const cmd of destCommandes) {
+        if (quickFilter === 'tbd' && (cmd.statut_livraison === 'Reçu' || cmd.date_livraison)) {
+          continue;
+        }
         const dateKey = getCommandeChronoDate(cmd) || '__TBD__';
         if (!byDate.has(dateKey)) byDate.set(dateKey, new Map());
         const chMap = byDate.get(dateKey)!;
@@ -200,8 +207,9 @@ export function ChronologiePage({
     }
 
     const sortedKeys = Array.from(byDate.keys()).sort((a, b) => {
-      if (a === '__TBD__') return 1;
-      if (b === '__TBD__') return -1;
+      if (a === '__TBD__' && b === '__TBD__') return 0;
+      if (a === '__TBD__') return -1;
+      if (b === '__TBD__') return 1;
       return sortAsc ? a.localeCompare(b) : b.localeCompare(a);
     });
 
@@ -213,17 +221,21 @@ export function ChronologiePage({
       const totalCmds = chantierBlocks.reduce((acc, blk) => acc + blk.commandes.length, 0);
       return { dateKey, chantierBlocks, totalCmds };
     });
-  }, [filteredChantiers, sortAsc]);
+  }, [filteredChantiers, sortAsc, quickFilter]);
 
   const sortedChantierCards = useMemo(() => {
     return [...filteredChantiers].sort((a, b) => {
+      const aHasTbd = a.destCommandes.some((c) => c.statut_livraison !== 'Reçu' && !c.date_livraison);
+      const bHasTbd = b.destCommandes.some((c) => c.statut_livraison !== 'Reçu' && !c.date_livraison);
+      if (aHasTbd !== bHasTbd) return aHasTbd ? -1 : 1;
+
       const da = a.readiness.chronoDate;
       const db = b.readiness.chronoDate;
       if (!da && !db) {
         return (b.chantier.sort_key || '').localeCompare(a.chantier.sort_key || '');
       }
-      if (!da) return 1;
-      if (!db) return -1;
+      if (!da) return -1;
+      if (!db) return 1;
       return sortAsc ? da.localeCompare(db) : db.localeCompare(da);
     });
   }, [filteredChantiers, sortAsc]);
@@ -491,7 +503,11 @@ export function ChronologiePage({
           <span className="kpi-value">{kpis.poseGreen}</span>
           <span className="kpi-label">Pose tout au vert</span>
         </button>
-        <button type="button" className="kpi-tile clickable" onClick={onNavigateADater}>
+        <button
+          type="button"
+          className="kpi-tile clickable"
+          onClick={() => setQuickFilter((cur) => (cur === 'tbd' ? 'Tous' : 'tbd'))}
+        >
           <span className="kpi-value">{kpis.sansDate}</span>
           <span className="kpi-label flex-row" style={{ gap: 4 }}>
             <CalendarClock size={13} /> Dates à déterminer
@@ -528,6 +544,7 @@ export function ChronologiePage({
           onChange={(e) => setQuickFilter(e.target.value as QuickFilter)}
         >
           <option value="Tous">Tous les chantiers</option>
+          <option value="tbd">Dates à déterminer</option>
           <option value="suggestions">À faire évoluer</option>
           <option value="pending">Avec commandes en attente</option>
           <option value="green">Tout au vert (Fab ou Pose)</option>
