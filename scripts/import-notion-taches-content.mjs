@@ -101,6 +101,83 @@ function buildInlineDbTables(dataSources, pages) {
   return { byDsId, renderDsMarkdown };
 }
 
+function stripSpuriousIndentation(md) {
+  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let inFence = false;
+  let fenceChar = '`';
+  let fenceLen = 3;
+  let prevBlank = false;
+  let listStack = [];
+
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    if (inFence) {
+      if (new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`).test(trimmed)) {
+        inFence = false;
+        out.push(trimmed.trimEnd());
+      } else {
+        out.push(line);
+      }
+      prevBlank = false;
+      continue;
+    }
+
+    const openMatch = trimmed.match(/^(`{3,}|~{3,})/);
+    if (openMatch) {
+      fenceChar = openMatch[1][0];
+      fenceLen = openMatch[1].length;
+      inFence = true;
+      listStack = [];
+      prevBlank = false;
+      out.push(trimmed);
+      continue;
+    }
+
+    if (trimmed === '') {
+      out.push('');
+      prevBlank = true;
+      continue;
+    }
+
+    const leading = line.slice(0, line.length - trimmed.length);
+    const rawIndent = leading.replace(/\t/g, '  ').length;
+
+    if (/^(?:[-*+]|\d+[.)])\s/.test(trimmed)) {
+      while (listStack.length > 0 && rawIndent < listStack[listStack.length - 1].rawIndent) {
+        listStack.pop();
+      }
+      let outIndent = 0;
+      if (listStack.length === 0) {
+        listStack.push({ rawIndent, outIndent: 0 });
+      } else {
+        const top = listStack[listStack.length - 1];
+        if (rawIndent === top.rawIndent) {
+          outIndent = top.outIndent;
+        } else {
+          outIndent = top.outIndent + 2;
+          listStack.push({ rawIndent, outIndent });
+        }
+      }
+      out.push(`${' '.repeat(outIndent)}${trimmed}`);
+      prevBlank = false;
+      continue;
+    }
+
+    if (!prevBlank && listStack.length > 0 && rawIndent > listStack[listStack.length - 1].rawIndent) {
+      out.push(`${' '.repeat(listStack[listStack.length - 1].outIndent + 2)}${trimmed}`);
+      prevBlank = false;
+      continue;
+    }
+
+    listStack = [];
+    out.push(trimmed);
+    prevBlank = false;
+  }
+
+  return out.join('\n');
+}
+
 function cleanNotionMarkdown(md, inlineHelper) {
   let out = md || '';
 
@@ -122,8 +199,10 @@ function cleanNotionMarkdown(md, inlineHelper) {
     .replace(/<\/callout>/g, '')
     .replace(/<span[^>]*>/g, '')
     .replace(/<\/span>/g, '')
-    .replace(/<br\s*\/?>/gi, '  \n')
-    .replace(/\t+/g, (tabs) => '  '.repeat(tabs.length))
+    .replace(/<page[^>]*>([\s\S]*?)<\/page>/gi, '$1')
+    .replace(/<br\s*\/?>/gi, '  \n');
+
+  out = stripSpuriousIndentation(out)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 

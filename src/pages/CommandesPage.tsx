@@ -31,7 +31,6 @@ export function CommandesPage({
   const [dest, setDest] = useState('Toutes');
   const [fournisseur, setFournisseur] = useState('Tous');
   const [statut, setStatut] = useState('Tous');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({
@@ -51,14 +50,13 @@ export function CommandesPage({
         fournisseur,
         statut_livraison: statut,
         q: query,
-        includeArchived,
       })
     );
   };
 
   useEffect(() => {
     load();
-  }, [dest, fournisseur, statut, query, includeArchived]);
+  }, [dest, fournisseur, statut, query]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,10 +145,6 @@ export function CommandesPage({
           <option value="Tous">Tous statuts</option>
           {config.statutsLivraison.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
-          <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />
-          Inclure archivés
-        </label>
       </div>
 
       <div className="panel desktop-table">

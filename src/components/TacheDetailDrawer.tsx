@@ -82,8 +82,16 @@ export function TacheDetailDrawer({
   if (!tache) {
     return (
       <div className="drawer-backdrop" onClick={onClose}>
-        <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
-          <div className="empty-state">Chargement de la tâche…</div>
+        <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Détail tâche">
+          <div className="drawer-head">
+            <span className="text-muted text-sm">Chargement de la tâche…</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Fermer">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="drawer-body">
+            <div className="empty-state">Chargement de la tâche…</div>
+          </div>
         </div>
       </div>
     );
@@ -170,10 +178,10 @@ export function TacheDetailDrawer({
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Détail tâche">
-        <div className="drawer-head">
-          <div style={{ flex: 1 }}>
-            <div className="flex-row" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
+      <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Détail tâche">
+        <div className="drawer-head drawer-head--stacked">
+          <div className="drawer-head-top">
+            <div className="flex-row" style={{ flexWrap: 'wrap' }}>
               {tache.chantier_numero && <span className="num-badge">{tache.chantier_numero}</span>}
               <span className={`badge ${tache.statut === 'Terminé' ? 'green' : tache.en_retard ? 'red' : 'blue'}`}>
                 {tache.statut}
@@ -184,33 +192,34 @@ export function TacheDetailDrawer({
                 </span>
               )}
             </div>
-            <input
-              className="input"
-              style={{ fontWeight: 700, fontSize: 16 }}
-              defaultValue={tache.titre}
-              key={`title-${tache.id}-${tache.titre}`}
-              onBlur={(e) => e.target.value.trim() && e.target.value !== tache.titre && patchField({ titre: e.target.value.trim() })}
-            />
+            <div className="flex-row">
+              <button type="button" className="btn btn-danger btn-sm" onClick={handleDeleteTask} title="Supprimer la tâche" aria-label="Supprimer la tâche">
+                <Trash2 size={14} />
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Fermer">
+                <X size={18} />
+              </button>
+            </div>
           </div>
-          <div className="flex-row">
-            <button type="button" className="btn btn-danger btn-sm" onClick={handleDeleteTask} title="Supprimer la tâche">
-              <Trash2 size={14} />
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Fermer">
-              <X size={18} />
-            </button>
-          </div>
+          <input
+            className="input drawer-title-input"
+            aria-label="Titre de la tâche"
+            defaultValue={tache.titre}
+            key={`title-${tache.id}-${tache.titre}`}
+            onBlur={(e) => e.target.value.trim() && e.target.value !== tache.titre && patchField({ titre: e.target.value.trim() })}
+          />
         </div>
 
         <div className="drawer-body">
           {/* Propriétés */}
-          <div className="panel" style={{ padding: 14 }}>
+          <div className="panel task-props-panel">
             <div className="grid-2">
               <label className="field">
                 <span className="field-label">Chantier lié</span>
                 <div className="flex-row">
                   <select
                     className="select"
+                    style={{ minWidth: 0, flex: 1 }}
                     value={tache.chantier_id ?? ''}
                     onChange={(e) => patchField({ chantier_id: e.target.value ? Number(e.target.value) : null })}
                   >
@@ -225,7 +234,9 @@ export function TacheDetailDrawer({
                     <button
                       type="button"
                       className="btn btn-sm"
+                      style={{ flexShrink: 0 }}
                       title="Ouvrir le chantier"
+                      aria-label="Ouvrir le chantier"
                       onClick={() => {
                         onClose();
                         onNavigateChantier(tache.chantier_id!);
@@ -246,7 +257,7 @@ export function TacheDetailDrawer({
               </label>
             </div>
 
-            <div className="grid-3" style={{ marginTop: 10 }}>
+            <div className="grid-3">
               <label className="field">
                 <span className="field-label">Type</span>
                 <select className="select" value={tache.type} onChange={(e) => patchField({ type: e.target.value })}>
@@ -275,7 +286,7 @@ export function TacheDetailDrawer({
               </label>
             </div>
 
-            <label className="field" style={{ marginTop: 10 }}>
+            <label className="field">
               <span className="field-label">Résumé rapide</span>
               <input
                 className="input"
@@ -360,14 +371,15 @@ export function TacheDetailDrawer({
                       {item.label}
                     </span>
                   </label>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeChecklistItem(item.id)}>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeChecklistItem(item.id)} aria-label="Supprimer la sous-tâche">
                     <Trash2 size={13} />
                   </button>
                 </div>
               ))}
-              <form className="flex-row" onSubmit={addChecklistItem}>
+              <form className="task-checklist-form" onSubmit={addChecklistItem}>
                 <input
                   className="input"
+                  style={{ flex: 1, minWidth: 0 }}
                   placeholder="Ajouter une étape à cocher…"
                   value={newCheckItem}
                   onChange={(e) => setNewCheckItem(e.target.value)}

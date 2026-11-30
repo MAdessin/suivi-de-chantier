@@ -72,8 +72,18 @@ function throwIfError<T>(res: { data: T; error: { message: string } | null }): T
   return res.data;
 }
 
+function extractJoinedChantier(raw: any): any {
+  if (!raw) return null;
+  return Array.isArray(raw) ? raw[0] ?? null : raw;
+}
+
+function isChantierNonArchive(raw: any): boolean {
+  const ch = extractJoinedChantier(raw);
+  return !ch || ch.statut_archive !== 'Archivé';
+}
+
 function enrichCommande(row: any): Commande {
-  const ch = row.chantiers || null;
+  const ch = extractJoinedChantier(row.chantiers);
   const meta = computeCommandeMeta(row);
   return {
     id: row.id,
@@ -119,7 +129,7 @@ function enrichPlanning(row: any): PlanningItem {
 }
 
 function enrichTache(row: any, today = todayIso()): Tache {
-  const ch = row.chantiers || null;
+  const ch = extractJoinedChantier(row.chantiers);
   const checklist: ChecklistItem[] = Array.isArray(row.checklist_json) ? row.checklist_json : [];
   return {
     id: row.id,
@@ -293,23 +303,20 @@ export async function getDashboardData(): Promise<DashboardData> {
         .from('commandes')
         .select('*, chantiers(numero, designation, etat, statut_archive)')
         .in('statut_livraison', ['À commander', 'En attente', 'Retard'])
-        .order('id', { ascending: false })
-        .limit(40),
+        .order('id', { ascending: false }),
       supabase
         .from('commandes')
         .select('*, chantiers(numero, designation, etat, statut_archive)')
         .in('statut_livraison', ['En attente', 'Retard'])
         .not('date_livraison', 'is', null)
         .lte('date_livraison', in14Iso)
-        .order('date_livraison', { ascending: true })
-        .limit(35),
+        .order('date_livraison', { ascending: true }),
       supabase
         .from('taches')
         .select('*, chantiers(numero, designation, statut_archive)')
         .neq('statut', 'Terminé')
         .order('date_limite', { ascending: true, nullsFirst: false })
-        .order('id', { ascending: false })
-        .limit(35),
+        .order('id', { ascending: false }),
       supabase
         .from('planning')
         .select('*, chantiers(numero, designation, statut_archive)')
@@ -333,13 +340,13 @@ export async function getDashboardData(): Promise<DashboardData> {
     .slice(0, 20);
 
   const commandesIncompletes = (throwIfError(cmdIncompleteRes) || [])
-    .filter((c: any) => !c.chantiers || c.chantiers.statut_archive === 'Actif')
+    .filter((c: any) => isChantierNonArchive(c.chantiers))
     .filter((c: any) => !c.date_livraison || !c.fournisseur)
     .slice(0, 20)
     .map(enrichCommande);
 
   const allPlanning = (throwIfError(planRes) || [])
-    .filter((p: any) => !p.chantiers || p.chantiers.statut_archive === 'Actif')
+    .filter((p: any) => isChantierNonArchive(p.chantiers))
     .map(enrichPlanning);
 
   const planningAConfirmer = allPlanning
@@ -351,11 +358,13 @@ export async function getDashboardData(): Promise<DashboardData> {
     .slice(0, 25);
 
   const tachesUrgentes = (throwIfError(tachesRes) || [])
-    .filter((t: any) => !t.chantiers || t.chantiers.statut_archive === 'Actif')
+    .filter((t: any) => isChantierNonArchive(t.chantiers))
+    .slice(0, 35)
     .map((t: any) => enrichTache(t, today));
 
   const livraisonsProches = (throwIfError(cmdProchesRes) || [])
-    .filter((c: any) => !c.chantiers || c.chantiers.statut_archive === 'Actif')
+    .filter((c: any) => isChantierNonArchive(c.chantiers))
+    .slice(0, 35)
     .map(enrichCommande);
 
   return {
@@ -381,7 +390,10 @@ export async function getGlobalSidebarCounts() {
       .from('commandes')
       .select('id, chantiers!left(statut_archive)')
       .not('statut_livraison', 'in', '("Reçu","Annulé")'),
-    supabase.from('taches').select('id', { count: 'exact', head: true }).neq('statut', 'Terminé'),
+    supabase
+      .from('taches')
+      .select('id, chantiers!left(statut_archive)')
+      .neq('statut', 'Terminé'),
     supabase.from('chantiers').select('id', { count: 'exact', head: true }).eq('statut_archive', 'Archivé'),
     supabase
       .from('dept_chantiers')
@@ -389,15 +401,14 @@ export async function getGlobalSidebarCounts() {
       .in('statut', ['Devis', 'Accepté']),
   ]);
 
-  const cmdActives = (cmdRes.data || []).filter(
-    (c: any) => !c.chantiers || c.chantiers.statut_archive === 'Actif'
-  ).length;
+  const cmdActives = (cmdRes.data || []).filter((c: any) => isChantierNonArchive(c.chantiers)).length;
+  const tachesActives = (tachesRes.data || []).filter((t: any) => isChantierNonArchive(t.chantiers)).length;
 
   return {
     chantiers: chRes.count || 0,
     archives: archRes.count || 0,
     commandesAttente: cmdActives,
-    tachesOuvertes: tachesRes.count || 0,
+    tachesOuvertes: tachesActives,
     deptActifs: deptRes.count || 0,
   };
 }
@@ -434,6 +445,7 @@ export async function listChantiers(opts?: {
           chantier_numero: ch.numero,
           chantier_designation: ch.designation,
           chantier_etat: ch.etat,
+          chantier_archive: ch.statut_archive,
         })
       )
       .sort((a: Commande, b: Commande) =>
@@ -489,6 +501,7 @@ export async function getChantierDetail(id: number): Promise<ChantierDetail> {
         chantier_numero: ch.numero,
         chantier_designation: ch.designation,
         chantier_etat: ch.etat,
+        chantier_archive: ch.statut_archive,
       })
     )
     .sort((a: Commande, b: Commande) =>
@@ -502,7 +515,17 @@ export async function getChantierDetail(id: number): Promise<ChantierDetail> {
     );
 
   const taches = (ch.taches || [])
-    .map((t: any) => enrichTache({ ...t, chantier_numero: ch.numero, chantier_designation: ch.designation }, today))
+    .map((t: any) =>
+      enrichTache(
+        {
+          ...t,
+          chantier_numero: ch.numero,
+          chantier_designation: ch.designation,
+          chantier_archive: ch.statut_archive,
+        },
+        today
+      )
+    )
     .sort((a: Tache, b: Tache) => {
       const da = a.statut === 'Terminé' ? 1 : 0;
       const db = b.statut === 'Terminé' ? 1 : 0;
@@ -581,7 +604,6 @@ export async function listCommandes(opts?: {
   fournisseur?: string;
   statut_livraison?: string;
   q?: string;
-  includeArchived?: boolean;
 }): Promise<Commande[]> {
   let req = supabase
     .from('commandes')
@@ -601,9 +623,7 @@ export async function listCommandes(opts?: {
 
   let list = (throwIfError(await req) || []).map(enrichCommande);
 
-  if (!opts?.includeArchived) {
-    list = list.filter((c) => !c.chantier_archive || c.chantier_archive === 'Actif');
-  }
+  list = list.filter((c) => c.chantier_archive !== 'Archivé');
   if (opts?.q?.trim()) {
     const q = opts.q.trim().toLowerCase();
     list = list.filter(
@@ -865,7 +885,9 @@ export async function listTaches(opts?: {
 
   const today = todayIso();
   const rows = throwIfError(await req) || [];
-  return rows.map((r: any) => enrichTache(r, today));
+  return rows
+    .map((r: any) => enrichTache(r, today))
+    .filter((t: Tache) => t.chantier_archive !== 'Archivé');
 }
 
 export async function getTache(id: number): Promise<Tache> {
@@ -1433,14 +1455,14 @@ export async function globalSearch(q: string) {
       .limit(8),
     supabase
       .from('commandes')
-      .select('id, article, fournisseur, destination, chantier_id, chantiers(numero)')
+      .select('id, article, fournisseur, destination, chantier_id, chantiers(numero, statut_archive)')
       .or(`article.ilike.%${term}%,fournisseur.ilike.%${term}%`)
-      .limit(8),
+      .limit(40),
     supabase
       .from('taches')
-      .select('id, titre, statut, type, chantier_id')
+      .select('id, titre, statut, type, chantier_id, chantiers(statut_archive)')
       .or(`titre.ilike.%${term}%,commentaire.ilike.%${term}%`)
-      .limit(8),
+      .limit(40),
     supabase
       .from('dessins')
       .select('id, chantier, annee, dossier')
@@ -1465,11 +1487,27 @@ export async function globalSearch(q: string) {
 
   return {
     chantiers: chRes.data || [],
-    commandes: (cmdRes.data || []).map((c: any) => ({
-      ...c,
-      chantier_numero: c.chantiers?.numero || null,
-    })),
-    taches: tRes.data || [],
+    commandes: (cmdRes.data || [])
+      .filter((c: any) => isChantierNonArchive(c.chantiers))
+      .slice(0, 8)
+      .map((c: any) => ({
+        id: c.id,
+        article: c.article,
+        fournisseur: c.fournisseur,
+        destination: c.destination,
+        chantier_id: c.chantier_id,
+        chantier_numero: extractJoinedChantier(c.chantiers)?.numero || null,
+      })),
+    taches: (tRes.data || [])
+      .filter((t: any) => isChantierNonArchive(t.chantiers))
+      .slice(0, 8)
+      .map((t: any) => ({
+        id: t.id,
+        titre: t.titre,
+        statut: t.statut,
+        type: t.type,
+        chantier_id: t.chantier_id,
+      })),
     dessins: desRes.data || [],
     deptChantiers: (deptRes.data || []).map((d: any) => ({
       ...d,

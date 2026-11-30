@@ -343,6 +343,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 
 .field-label {
@@ -522,6 +523,12 @@ button:disabled {
   border-color: var(--line);
 }
 
+.badge.neutral {
+  background: var(--surface-alt);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
 .cmd-stack {
   display: flex;
   flex-direction: column;
@@ -668,6 +675,7 @@ button:disabled {
 .drawer-panel {
   width: min(760px, 100vw);
   height: 100vh;
+  height: 100dvh;
   background: var(--surface);
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow-lg);
@@ -684,15 +692,73 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
   background: var(--surface);
+  flex-shrink: 0;
+}
+
+.drawer-head--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.drawer-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.drawer-title-input {
+  width: 100%;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  padding: 7px 10px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.drawer-title-input:hover {
+  border-color: var(--line-strong);
+}
+
+.drawer-title-input:focus {
+  border-color: var(--focus);
 }
 
 .drawer-body {
-  padding: 18px 20px 28px;
+  padding: 18px 20px 32px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+  background: var(--bg);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
+}
+
+.drawer-body > *,
+.bc-form-pane > *,
+.modal-body > * {
+  flex-shrink: 0;
+}
+
+.task-props-panel {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.task-checklist-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-checklist-form .btn {
+  flex-shrink: 0;
 }
 
 /* Modal */
@@ -826,6 +892,11 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.grid-2 > *,
+.grid-3 > * {
+  min-width: 0;
 }
 
 .empty-state {
@@ -979,36 +1050,92 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.rich-md > :first-child {
+  margin-top: 0;
+}
+
+.rich-md > :last-child {
+  margin-bottom: 0;
+}
+
 .rich-md h1,
 .rich-md h2,
 .rich-md h3,
 .rich-md h4 {
-  margin: 12px 0 6px;
   line-height: 1.25;
 }
 
-.rich-md h1 { font-size: 17px; }
-.rich-md h2 { font-size: 15px; }
-.rich-md h3 { font-size: 14px; }
+.rich-md h1 {
+  font-size: 17px;
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.rich-md h2 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.rich-md h3 {
+  font-size: 14px;
+  margin: 12px 0 4px;
+}
+.rich-md h4 {
+  font-size: 13.5px;
+  margin: 10px 0 4px;
+}
 .rich-md p { margin: 6px 0; }
 .rich-md ul,
 .rich-md ol { margin: 6px 0; padding-left: 20px; }
-.rich-md li { margin: 2px 0; }
-.rich-md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.rich-md li { margin: 3px 0; }
+.rich-md .contains-task-list {
+  list-style: none;
+  padding-left: 2px;
+}
+.rich-md .task-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+.rich-md .task-list-item input[type='checkbox'] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.rich-md hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .rich-md blockquote {
   margin: 8px 0;
-  padding: 6px 12px;
-  border-left: 3px solid var(--accent-border);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
   background: var(--surface-alt);
-  border-radius: 0 4px 4px 0;
+  border-radius: 6px;
+}
+.rich-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+.rich-md :not(pre) > code {
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
 }
 .rich-md pre {
   background: var(--surface-alt);
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  margin: 8px 0;
   overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 12.5px;
+  line-height: 1.5;
+}
+.rich-md pre code {
+  font-size: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 .rich-md table {
   width: 100%;
@@ -1032,10 +1159,14 @@ button:disabled {
 .md-img-link {
   display: inline-block;
   margin: 6px 0;
+  max-width: 100%;
 }
 .md-img {
   max-width: 100%;
   max-height: 360px;
+  height: auto;
+  object-fit: contain;
+  background: var(--bg);
   border-radius: 6px;
   border: 1px solid var(--line);
   display: block;
@@ -1058,8 +1189,10 @@ button:disabled {
 
 .attachment-thumb {
   width: 100%;
-  height: 110px;
-  object-fit: cover;
+  height: 120px;
+  object-fit: contain;
+  background: var(--surface);
+  padding: 4px;
   display: block;
 }
 
@@ -1080,6 +1213,12 @@ button:disabled {
   font-size: 12px;
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+
+.attachment-meta .truncate-inline {
+  min-width: 0;
+  flex: 1;
+  max-width: none;
 }
 
 /* Bibliothèque Dessins */
