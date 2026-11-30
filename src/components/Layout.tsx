@@ -1,0 +1,293 @@
+import React, { useState } from 'react';
+import {
+  Archive,
+  Building2,
+  CalendarDays,
+  CheckSquare,
+  FileText,
+  FolderKanban,
+  HardHat,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Search,
+  Wrench,
+  X,
+} from 'lucide-react';
+
+export type NavTab =
+  | 'cockpit'
+  | 'chantiers'
+  | 'archives'
+  | 'commandes'
+  | 'planning'
+  | 'taches'
+  | 'dessins'
+  | 'outils'
+  | 'dept-chantiers'
+  | 'dept-bpu'
+  | 'dept-referentiel';
+
+interface LayoutProps {
+  activeTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
+  onOpenSearch: () => void;
+  onOpenNewBon: () => void;
+  onSignOut: () => void;
+  userEmail: string;
+  counts: {
+    chantiers: number;
+    archives: number;
+    commandesAttente: number;
+    tachesOuvertes: number;
+    deptActifs: number;
+  };
+  children: React.ReactNode;
+}
+
+export function Layout({
+  activeTab,
+  onSelectTab,
+  onOpenSearch,
+  onOpenNewBon,
+  onSignOut,
+  userEmail,
+  counts,
+  children,
+}: LayoutProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const select = (tab: NavTab) => {
+    onSelectTab(tab);
+    setMobileOpen(false);
+  };
+
+  return (
+    <div className="app-shell">
+      {mobileOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
+        <div className="brand-row">
+          <div>
+            <div className="brand">
+              MODERN<span className="alu-tag">ALU</span>
+            </div>
+            <div className="brand-sub">Gestion de chantiers</div>
+          </div>
+          {mobileOpen && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Fermer le menu"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ whiteSpace: 'nowrap' }}
+          onClick={() => {
+            setMobileOpen(false);
+            onOpenNewBon();
+          }}
+        >
+          <FileText size={16} />
+          + Bon de commande
+        </button>
+
+        <button
+          type="button"
+          className="search-trigger"
+          onClick={() => {
+            setMobileOpen(false);
+            onOpenSearch();
+          }}
+        >
+          <span className="flex-row">
+            <Search size={14} />
+            Rechercher…
+          </span>
+          <span className="kbd">Ctrl+K</span>
+        </button>
+
+        <nav aria-label="Navigation principale">
+          <div className="nav-group">
+            <div className="nav-group-title">Opérationnel</div>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'cockpit' ? 'active' : ''}`}
+              onClick={() => select('cockpit')}
+            >
+              <span className="nav-item-left">
+                <LayoutDashboard size={16} />
+                Cockpit
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'chantiers' ? 'active' : ''}`}
+              onClick={() => select('chantiers')}
+            >
+              <span className="nav-item-left">
+                <HardHat size={16} />
+                Chantiers
+              </span>
+              <span className="nav-count">{counts.chantiers}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'commandes' ? 'active' : ''}`}
+              onClick={() => select('commandes')}
+            >
+              <span className="nav-item-left">
+                <Package size={16} />
+                Commandes
+              </span>
+              <span className="nav-count">{counts.commandesAttente}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'planning' ? 'active' : ''}`}
+              onClick={() => select('planning')}
+            >
+              <span className="nav-item-left">
+                <CalendarDays size={16} />
+                Planning
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'taches' ? 'active' : ''}`}
+              onClick={() => select('taches')}
+            >
+              <span className="nav-item-left">
+                <CheckSquare size={16} />
+                Tâches
+              </span>
+              <span className="nav-count">{counts.tachesOuvertes}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'dessins' ? 'active' : ''}`}
+              onClick={() => select('dessins')}
+            >
+              <span className="nav-item-left">
+                <Layers size={16} />
+                Dessins
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'archives' ? 'active' : ''}`}
+              onClick={() => select('archives')}
+            >
+              <span className="nav-item-left">
+                <Archive size={16} />
+                Archives
+              </span>
+              <span className="nav-count">{counts.archives}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'outils' ? 'active' : ''}`}
+              onClick={() => select('outils')}
+            >
+              <span className="nav-item-left">
+                <Wrench size={16} />
+                Boîte à outils
+              </span>
+            </button>
+          </div>
+
+          <div className="nav-group" style={{ marginTop: 14 }}>
+            <div className="nav-group-title">Département (BPU)</div>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'dept-chantiers' ? 'active' : ''}`}
+              onClick={() => select('dept-chantiers')}
+            >
+              <span className="nav-item-left">
+                <FolderKanban size={16} />
+                Dossiers Dépt
+              </span>
+              <span className="nav-count">{counts.deptActifs}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'dept-bpu' ? 'active' : ''}`}
+              onClick={() => select('dept-bpu')}
+            >
+              <span className="nav-item-left">
+                <FileText size={16} />
+                Catalogue BPU
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'dept-referentiel' ? 'active' : ''}`}
+              onClick={() => select('dept-referentiel')}
+            >
+              <span className="nav-item-left">
+                <Building2 size={16} />
+                Bâtiments &amp; Contacts
+              </span>
+            </button>
+          </div>
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="truncate-inline" style={{ maxWidth: '100%' }} title={userEmail}>
+            {userEmail}
+          </div>
+          <button type="button" className="btn btn-sm" onClick={onSignOut}>
+            <LogOut size={13} /> Déconnexion
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-area">
+        <div className="topbar-mobile">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Ouvrir le menu"
+          >
+            <Menu size={16} />
+            Menu
+          </button>
+          <div className="brand" style={{ fontSize: 17 }}>
+            MODERN<span className="alu-tag">ALU</span>
+          </div>
+          <div className="flex-row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenSearch}
+              aria-label="Rechercher"
+            >
+              <Search size={15} />
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenNewBon}>
+              + Bon
+            </button>
+          </div>
+        </div>
+
+        <main className="page-container">{children}</main>
+      </div>
+    </div>
+  );
+}

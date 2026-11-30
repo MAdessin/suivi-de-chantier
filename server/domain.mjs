@@ -1,0 +1,260 @@
+export const ETATS_CHANTIER = [
+  'Devis accepté',
+  'Commandes passées',
+  'Prêt à Fabriquer',
+  'Prêt à Poser',
+  'En pose',
+  'A facturer',
+  'Facturé',
+];
+
+export const DESTINATIONS_COMMANDE = ['Fab', 'Pose', 'Fourniture Seul'];
+
+export const STATUTS_LIVRAISON = [
+  'À commander',
+  'En attente',
+  'Reçu',
+  'Retard',
+  'Annulé',
+];
+
+export const FOURNISSEURS = [
+  'Installux',
+  'Wicona',
+  'VIT',
+  'Calorifloat',
+  'Sovedys',
+  'Alp Verre',
+  'Profalux',
+  'Griesser',
+  'Roma',
+  'Foussier',
+  'Alb Alu',
+  'BVL Serrulac',
+  'Sunclear',
+  'Bandalux',
+  'Almet',
+  'Ates MHZ',
+  'Kingspan',
+  'Dr Store',
+];
+
+export const EQUIPE = [
+  'Stéphane VEYRES',
+  'Loïc',
+  'Nicolas SAMUSO',
+  'Jonathan HOAREAU',
+  'Laurent VEYRES',
+  'Willy RICART',
+  'Julien DUPRAZ',
+  'Djouldé',
+  'Salva',
+  'Quentin',
+  'Dr Store',
+];
+
+export const TYPES_TACHE = [
+  'Devis',
+  'Prises de côte',
+  'Plans',
+  'Commande',
+  'Fabrication',
+  'Pose',
+];
+
+export const STATUTS_TACHE = [
+  'À commencer',
+  'En attente',
+  'En progression',
+  'En pause',
+  'Terminé',
+];
+
+export const STATUTS_DEPT = [
+  'Devis',
+  'Accepté',
+  'Annulé',
+  'Facturé',
+  'Archivé',
+];
+
+export function todayIso() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function normalizeFournisseur(name) {
+  if (!name) return '';
+  const trimmed = String(name).trim();
+  if (trimmed === 'Installu') return 'Installux';
+  return trimmed;
+}
+
+export function computeSortKey(numero) {
+  const n = String(numero || '').trim().toUpperCase();
+  if (!n) return '0000';
+  const match = n.match(/^([A-Z*]+)(\d{2})(\d{2})(.*)$/);
+  if (match) {
+    const [, prefix, week, year, rest] = match;
+    return `${year}${week}${prefix}${rest}`;
+  }
+  if (n.includes('SAV')) return `9999${n}`;
+  return `0001${n}`;
+}
+
+export function diffDaysIso(targetIso, refIso = todayIso()) {
+  if (!targetIso) return null;
+  const a = new Date(`${targetIso.slice(0, 10)}T00:00:00`);
+  const b = new Date(`${refIso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  return Math.round((a.getTime() - b.getTime()) / 86400000);
+}
+
+export function formatShortDateFr(iso) {
+  if (!iso) return '';
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('fr-FR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  });
+}
+
+/**
+ * Règle métier Modern Alu :
+ * - Installux indique une date de "Départ" usine (et non "Livré").
+ * - Tous les autres fournisseurs indiquent une date de "Livré".
+ */
+export function computeCommandeMeta(cmd, refIso = todayIso()) {
+  const fournisseur = normalizeFournisseur(cmd.fournisseur);
+  const isInstallux = fournisseur.toLowerCase() === 'installux';
+  const daysDiff = diffDaysIso(cmd.date_livraison, refIso);
+  const statut = cmd.statut_livraison || 'En attente';
+
+  let tone = 'neutral';
+  let label = '';
+
+  if (statut === 'Annulé') {
+    tone = 'muted';
+    label = 'Annulée';
+  } else if (statut === 'À commander') {
+    tone = 'amber';
+    label = 'À commander';
+  } else if (statut === 'Reçu') {
+    tone = 'green';
+    const actionWord = isInstallux ? 'Départ depuis' : 'Livré depuis';
+    if (daysDiff !== null && daysDiff <= 0) {
+      label = `${actionWord} ${Math.abs(daysDiff)} j`;
+    } else if (cmd.recu_le) {
+      label = `Reçu le ${formatShortDateFr(cmd.recu_le)}`;
+    } else {
+      label = isInstallux ? 'Départ effectué' : 'Reçu';
+    }
+  } else if (statut === 'Retard') {
+    tone = 'red';
+    if (daysDiff !== null && daysDiff < 0) {
+      label = `Retard ${Math.abs(daysDiff)} j`;
+    } else {
+      label = 'En retard';
+    }
+  } else {
+    // En attente
+    if (daysDiff === null) {
+      tone = 'amber';
+      label = 'Date à confirmer';
+    } else if (daysDiff < 0) {
+      tone = 'red';
+      label = isInstallux
+        ? `Départ dépassé de ${Math.abs(daysDiff)} j`
+        : `Retard livraison ${Math.abs(daysDiff)} j`;
+    } else if (daysDiff === 0) {
+      tone = 'blue';
+      label = isInstallux ? "Départ aujourd'hui" : "Livré aujourd'hui";
+    } else {
+      tone = daysDiff <= 3 ? 'blue' : 'neutral';
+      const verb = isInstallux ? 'Départ le' : 'Livré le';
+      label = `${verb} ${formatShortDateFr(cmd.date_livraison)} (${daysDiff} j)`;
+    }
+  }
+
+  return {
+    fournisseur,
+    isInstallux,
+    daysDiff,
+    tone,
+    label,
+  };
+}
+
+/**
+ * Calcule une ligne de devis Département (BC ou D) exactement comme les formules Notion :
+ * - tarif_ma_unitaire = bpu ? bpu.tarif_ma * 0.97 : 0
+ * - si tarif_ma_unitaire == 0 -> hors-BPU : total_ma = qu * tarif_pour_coef * coefficient * 0.97, total_roguet = qu * tarif_pour_coef * coefficient
+ * - sinon -> total_ma = qu * bpu.tarif_ma * 0.97, total_roguet = qu * bpu.tarif_roguet
+ */
+export function computeDevisLigne(ligne, bpu = null) {
+  const qu = Number(ligne.quantite) || 0;
+  const tarifCoef = Number(ligne.tarif_pour_coef) || 0;
+  const coef = Number(ligne.coefficient) || 0;
+  const bpuTarifMa = bpu ? Number(bpu.tarif_ma) || 0 : 0;
+  const bpuTarifRoguet = bpu ? Number(bpu.tarif_roguet) || 0 : 0;
+
+  const tarifMaRemise = bpuTarifMa * 0.97;
+  const totalMa =
+    tarifMaRemise === 0
+      ? qu * tarifCoef * coef * 0.97
+      : qu * tarifMaRemise;
+  const totalRoguet =
+    tarifMaRemise === 0
+      ? qu * tarifCoef * coef
+      : qu * bpuTarifRoguet;
+  const margeRoguet = totalRoguet - totalMa;
+
+  return {
+    tarif_ma_remise: tarifMaRemise,
+    tarif_roguet_unitaire: bpuTarifRoguet,
+    total_ma: totalMa,
+    total_roguet: totalRoguet,
+    marge_roguet: margeRoguet,
+  };
+}
+
+/**
+ * Retourne "Semaine W - YYYY" selon la norme ISO 8601.
+ */
+export function computeWeekLabel(dateIso) {
+  if (!dateIso) return 'Sans date';
+  const d = new Date(`${dateIso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return 'Sans date';
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `Semaine ${weekNo} - ${d.getUTCFullYear()}`;
+}
+
+export function extractArticleFromNotionNom(nom, numeroChantier = '') {
+  const raw = String(nom || '').trim();
+  if (!raw) return '';
+  if (numeroChantier) {
+    const escaped = numeroChantier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`^${escaped}\\s*-\\s*`, 'i');
+    if (re.test(raw)) return raw.replace(re, '').trim();
+  }
+  const generic = raw.match(/^[A-Z*]+\d{4}\*?\s*-\s*(.+)$/i);
+  if (generic) return generic[1].trim();
+  return raw;
+}
+
+export function safeJsonParse(raw, fallback) {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
