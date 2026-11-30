@@ -3,7 +3,6 @@ import {
   Archive,
   ArchiveRestore,
   CalendarPlus,
-  CheckCircle2,
   FileText,
   GripVertical,
   Layers,
@@ -293,8 +292,8 @@ export function ChantiersPage({
     if (!selected) return null;
     const cmdsFab = selected.commandes.filter((c) => c.destination === 'Fab' && c.statut_livraison !== 'Annulé');
     const cmdsPose = selected.commandes.filter((c) => c.destination === 'Pose' && c.statut_livraison !== 'Annulé');
-    const allFabRecu = cmdsFab.length > 0 && cmdsFab.every((c) => c.statut_livraison === 'Reçu');
-    const allPoseRecu = cmdsPose.length > 0 && cmdsPose.every((c) => c.statut_livraison === 'Reçu');
+    const allFabRecu = cmdsFab.length > 0 && cmdsFab.every((c) => c.meta.isLivree);
+    const allPoseRecu = cmdsPose.length > 0 && cmdsPose.every((c) => c.meta.isLivree);
 
     if (selected.etat === 'Commandes passées' && allFabRecu) {
       return {
@@ -468,11 +467,17 @@ export function ChantiersPage({
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 15 }}>{ch.designation}</div>
                   <div className="flex-row text-sm text-muted" style={{ flexWrap: 'wrap' }}>
-                    {(ch.commandes_fab?.length || 0) > 0 && (
-                      <span className="badge">Fab {ch.commandes_fab?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_fab?.length}</span>
+                    {(ch.commandes_fab?.filter((x) => x.statut_livraison !== 'Annulé').length || 0) > 0 && (
+                      <span className="badge">
+                        Fab {ch.commandes_fab?.filter((x) => x.statut_livraison !== 'Annulé' && x.meta.isLivree).length}/
+                        {ch.commandes_fab?.filter((x) => x.statut_livraison !== 'Annulé').length}
+                      </span>
                     )}
-                    {(ch.commandes_pose?.length || 0) > 0 && (
-                      <span className="badge">Pose {ch.commandes_pose?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_pose?.length}</span>
+                    {(ch.commandes_pose?.filter((x) => x.statut_livraison !== 'Annulé').length || 0) > 0 && (
+                      <span className="badge">
+                        Pose {ch.commandes_pose?.filter((x) => x.statut_livraison !== 'Annulé' && x.meta.isLivree).length}/
+                        {ch.commandes_pose?.filter((x) => x.statut_livraison !== 'Annulé').length}
+                      </span>
                     )}
                     {(ch.taches_ouvertes || 0) > 0 && <span className="badge amber">{ch.taches_ouvertes} tâche(s)</span>}
                   </div>
@@ -542,14 +547,16 @@ export function ChantiersPage({
                       </div>
                       <div style={{ fontWeight: 600 }}>{ch.designation}</div>
                       <div className="flex-row text-sm text-muted" style={{ flexWrap: 'wrap' }}>
-                        {(ch.commandes_fab?.length || 0) > 0 && (
+                        {(ch.commandes_fab?.filter((x) => x.statut_livraison !== 'Annulé').length || 0) > 0 && (
                           <span className="badge">
-                            Fab: {ch.commandes_fab?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_fab?.length}
+                            Fab: {ch.commandes_fab?.filter((x) => x.statut_livraison !== 'Annulé' && x.meta.isLivree).length}/
+                            {ch.commandes_fab?.filter((x) => x.statut_livraison !== 'Annulé').length}
                           </span>
                         )}
-                        {(ch.commandes_pose?.length || 0) > 0 && (
+                        {(ch.commandes_pose?.filter((x) => x.statut_livraison !== 'Annulé').length || 0) > 0 && (
                           <span className="badge">
-                            Pose: {ch.commandes_pose?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_pose?.length}
+                            Pose: {ch.commandes_pose?.filter((x) => x.statut_livraison !== 'Annulé' && x.meta.isLivree).length}/
+                            {ch.commandes_pose?.filter((x) => x.statut_livraison !== 'Annulé').length}
                           </span>
                         )}
                       </div>
@@ -874,24 +881,26 @@ export function ChantiersPage({
                       <div className="flex-between">
                         <div>
                           <strong>{c.article}</strong>{' '}
-                          <span className="text-muted text-sm">· {c.fournisseur} · {c.destination}</span>
+                          <span className="text-muted text-sm">
+                            · {c.fournisseur} · {c.destination}
+                            {c.created_at ? ` · Créée le ${formatDateFr(c.created_at)}` : ''}
+                          </span>
                         </div>
                         <span className={`badge ${c.meta.tone}`}>{c.meta.label}</span>
                       </div>
                       <div className="flex-row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-                        {c.statut_livraison !== 'Reçu' && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={async () => {
-                              await updateCommande(c.id, { statut_livraison: 'Reçu' });
-                              await Promise.all([load(), loadDetail(selected.id)]);
-                              onRefreshCounts();
-                            }}
-                          >
-                            <CheckCircle2 size={13} /> Marquer reçu
-                          </button>
-                        )}
+                        <input
+                          type="date"
+                          className="input"
+                          style={{ width: 136, minHeight: 28, padding: '2px 6px', fontSize: 12 }}
+                          value={c.date_livraison || ''}
+                          aria-label={`Date pour ${c.article}`}
+                          onChange={async (e) => {
+                            await updateCommande(c.id, { date_livraison: e.target.value || null });
+                            await Promise.all([load(), loadDetail(selected.id)]);
+                            onRefreshCounts();
+                          }}
+                        />
                         <button type="button" className="btn btn-sm" onClick={() => onOpenBonForChantier(selected.id, c)}>
                           <FileText size={13} /> {c.has_bon ? 'Ouvrir le bon' : 'Créer bon'}
                         </button>
@@ -1020,7 +1029,11 @@ export function ChantiersPage({
                             <strong>{t.titre}</strong>
                             {t.contenu_md && <span className="badge blue"><FileText size={11} /> Page</span>}
                           </div>
-                          <div className="text-muted text-sm">{t.type || 'Général'} · Échéance {formatDateFr(t.date_limite)}</div>
+                          <div className="text-muted text-sm">
+                            {t.type || 'Général'}
+                            {t.created_at ? ` · Créée le ${formatDateFr(t.created_at)}` : ''}
+                            {' · '}Échéance {formatDateFr(t.date_limite)}
+                          </div>
                         </div>
                         <select
                           className="select"

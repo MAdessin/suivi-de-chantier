@@ -13,10 +13,21 @@ export const DESTINATIONS_COMMANDE = ['Fab', 'Pose', 'Fourniture Seul'];
 export const STATUTS_LIVRAISON = [
   'À commander',
   'En attente',
-  'Reçu',
-  'Retard',
+  'Livré',
   'Annulé',
 ];
+
+export const MODES_COMMANDE = [
+  { value: 'En attente', label: 'Suivi auto (date)', shortLabel: 'Suivi auto' },
+  { value: 'À commander', label: 'À commander', shortLabel: 'À commander' },
+  { value: 'Annulé', label: 'Annulée', shortLabel: 'Annulée' },
+];
+
+export function normalizeCommandeMode(statut) {
+  if (statut === 'À commander') return 'À commander';
+  if (statut === 'Annulé') return 'Annulé';
+  return 'En attente';
+}
 
 export const FOURNISSEURS = [
   'Installux',
@@ -128,63 +139,64 @@ export function formatShortDateFr(iso) {
  * Règle métier Modern Alu :
  * - Installux indique une date de "Départ" usine (et non "Livré").
  * - Tous les autres fournisseurs indiquent une date de "Livré".
+ * - L'état livré/départ effectué se déduit automatiquement de la date de livraison par rapport au jour J,
+ *   sauf si la commande est explicitement "À commander" ou "Annulé".
  */
+export function isCommandeLivree(cmd, refIso = todayIso()) {
+  const mode = normalizeCommandeMode(cmd.statut_livraison);
+  if (mode === 'Annulé' || mode === 'À commander') return false;
+  const daysDiff = diffDaysIso(cmd.date_livraison, refIso);
+  return daysDiff !== null && daysDiff <= 0;
+}
+
 export function computeCommandeMeta(cmd, refIso = todayIso()) {
   const fournisseur = normalizeFournisseur(cmd.fournisseur);
   const isInstallux = fournisseur.toLowerCase() === 'installux';
   const daysDiff = diffDaysIso(cmd.date_livraison, refIso);
-  const statut = cmd.statut_livraison || 'En attente';
+  const mode = normalizeCommandeMode(cmd.statut_livraison);
 
   let tone = 'neutral';
   let label = '';
+  let isLivree = false;
+  let effectiveStatut = 'En attente';
 
-  if (statut === 'Annulé') {
+  if (mode === 'Annulé') {
+    effectiveStatut = 'Annulé';
     tone = 'muted';
     label = 'Annulée';
-  } else if (statut === 'À commander') {
+  } else if (mode === 'À commander') {
+    effectiveStatut = 'À commander';
     tone = 'amber';
     label = 'À commander';
-  } else if (statut === 'Reçu') {
+  } else if (daysDiff === null) {
+    effectiveStatut = 'En attente';
+    tone = 'amber';
+    label = 'Date à déterminer';
+  } else if (daysDiff < 0) {
+    isLivree = true;
+    effectiveStatut = 'Livré';
     tone = 'green';
-    const actionWord = isInstallux ? 'Départ depuis' : 'Livré depuis';
-    if (daysDiff !== null && daysDiff <= 0) {
-      label = `${actionWord} ${Math.abs(daysDiff)} j`;
-    } else if (cmd.recu_le) {
-      label = `Reçu le ${formatShortDateFr(cmd.recu_le)}`;
-    } else {
-      label = isInstallux ? 'Départ effectué' : 'Reçu';
-    }
-  } else if (statut === 'Retard') {
-    tone = 'red';
-    if (daysDiff !== null && daysDiff < 0) {
-      label = `Retard ${Math.abs(daysDiff)} j`;
-    } else {
-      label = 'En retard';
-    }
+    label = isInstallux
+      ? `Départ depuis ${Math.abs(daysDiff)} j`
+      : `Livré depuis ${Math.abs(daysDiff)} j`;
+  } else if (daysDiff === 0) {
+    isLivree = true;
+    effectiveStatut = 'Livré';
+    tone = 'green';
+    label = isInstallux ? "Départ aujourd'hui" : "Livré aujourd'hui";
   } else {
-    // En attente
-    if (daysDiff === null) {
-      tone = 'amber';
-      label = 'Date à confirmer';
-    } else if (daysDiff < 0) {
-      tone = 'red';
-      label = isInstallux
-        ? `Départ dépassé de ${Math.abs(daysDiff)} j`
-        : `Retard livraison ${Math.abs(daysDiff)} j`;
-    } else if (daysDiff === 0) {
-      tone = 'blue';
-      label = isInstallux ? "Départ aujourd'hui" : "Livré aujourd'hui";
-    } else {
-      tone = daysDiff <= 3 ? 'blue' : 'neutral';
-      const verb = isInstallux ? 'Départ le' : 'Livré le';
-      label = `${verb} ${formatShortDateFr(cmd.date_livraison)} (${daysDiff} j)`;
-    }
+    effectiveStatut = 'En attente';
+    tone = daysDiff <= 3 ? 'blue' : 'neutral';
+    const verb = isInstallux ? 'Départ le' : 'Livré le';
+    label = `${verb} ${formatShortDateFr(cmd.date_livraison)} (${daysDiff} j)`;
   }
 
   return {
     fournisseur,
     isInstallux,
     daysDiff,
+    isLivree,
+    effectiveStatut,
     tone,
     label,
   };

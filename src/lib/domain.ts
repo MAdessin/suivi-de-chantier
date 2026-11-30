@@ -15,10 +15,23 @@ export const DESTINATIONS_COMMANDE = ['Fab', 'Pose', 'Fourniture Seul'] as const
 export const STATUTS_LIVRAISON = [
   'À commander',
   'En attente',
-  'Reçu',
-  'Retard',
+  'Livré',
   'Annulé',
 ] as const;
+
+export const MODES_COMMANDE = [
+  { value: 'En attente', label: 'Suivi auto (date)', shortLabel: 'Suivi auto' },
+  { value: 'À commander', label: 'À commander', shortLabel: 'À commander' },
+  { value: 'Annulé', label: 'Annulée', shortLabel: 'Annulée' },
+] as const;
+
+export function normalizeCommandeMode(
+  statut?: string | null
+): 'En attente' | 'À commander' | 'Annulé' {
+  if (statut === 'À commander') return 'À commander';
+  if (statut === 'Annulé') return 'Annulé';
+  return 'En attente';
+}
 
 export const FOURNISSEURS = [
   'Installux',
@@ -138,7 +151,19 @@ export function formatShortDateFr(iso: string | null | undefined): string {
  * Règle métier Modern Alu :
  * - Installux indique une date de "Départ" usine (et non "Livré").
  * - Tous les autres fournisseurs indiquent une date de "Livré".
+ * - L'état livré/départ effectué se déduit automatiquement de la date de livraison par rapport au jour J,
+ *   sauf si la commande est explicitement "À commander" ou "Annulé".
  */
+export function isCommandeLivree(
+  cmd: { date_livraison?: string | null; statut_livraison?: string | null },
+  refIso = todayIso()
+): boolean {
+  const mode = normalizeCommandeMode(cmd.statut_livraison);
+  if (mode === 'Annulé' || mode === 'À commander') return false;
+  const daysDiff = diffDaysIso(cmd.date_livraison, refIso);
+  return daysDiff !== null && daysDiff <= 0;
+}
+
 export function computeCommandeMeta(
   cmd: { fournisseur?: string | null; date_livraison?: string | null; statut_livraison?: string | null; recu_le?: string | null },
   refIso = todayIso()
@@ -146,57 +171,50 @@ export function computeCommandeMeta(
   const fournisseur = normalizeFournisseur(cmd.fournisseur);
   const isInstallux = fournisseur.toLowerCase() === 'installux';
   const daysDiff = diffDaysIso(cmd.date_livraison, refIso);
-  const statut = cmd.statut_livraison || 'En attente';
+  const mode = normalizeCommandeMode(cmd.statut_livraison);
 
   let tone: CommandeMeta['tone'] = 'neutral';
   let label = '';
+  let isLivree = false;
+  let effectiveStatut: CommandeMeta['effectiveStatut'] = 'En attente';
 
-  if (statut === 'Annulé') {
+  if (mode === 'Annulé') {
+    effectiveStatut = 'Annulé';
     tone = 'muted';
     label = 'Annulée';
-  } else if (statut === 'À commander') {
+  } else if (mode === 'À commander') {
+    effectiveStatut = 'À commander';
     tone = 'amber';
     label = 'À commander';
-  } else if (statut === 'Reçu') {
+  } else if (daysDiff === null) {
+    effectiveStatut = 'En attente';
+    tone = 'amber';
+    label = 'Date à déterminer';
+  } else if (daysDiff < 0) {
+    isLivree = true;
+    effectiveStatut = 'Livré';
     tone = 'green';
-    const actionWord = isInstallux ? 'Départ depuis' : 'Livré depuis';
-    if (daysDiff !== null && daysDiff <= 0) {
-      label = `${actionWord} ${Math.abs(daysDiff)} j`;
-    } else if (cmd.recu_le) {
-      label = `Reçu le ${formatShortDateFr(cmd.recu_le)}`;
-    } else {
-      label = isInstallux ? 'Départ effectué' : 'Reçu';
-    }
-  } else if (statut === 'Retard') {
-    tone = 'red';
-    if (daysDiff !== null && daysDiff < 0) {
-      label = `Retard ${Math.abs(daysDiff)} j`;
-    } else {
-      label = 'En retard';
-    }
+    label = isInstallux
+      ? `Départ depuis ${Math.abs(daysDiff)} j`
+      : `Livré depuis ${Math.abs(daysDiff)} j`;
+  } else if (daysDiff === 0) {
+    isLivree = true;
+    effectiveStatut = 'Livré';
+    tone = 'green';
+    label = isInstallux ? "Départ aujourd'hui" : "Livré aujourd'hui";
   } else {
-    if (daysDiff === null) {
-      tone = 'amber';
-      label = 'Date à confirmer';
-    } else if (daysDiff < 0) {
-      tone = 'red';
-      label = isInstallux
-        ? `Départ dépassé de ${Math.abs(daysDiff)} j`
-        : `Retard livraison ${Math.abs(daysDiff)} j`;
-    } else if (daysDiff === 0) {
-      tone = 'blue';
-      label = isInstallux ? "Départ aujourd'hui" : "Livré aujourd'hui";
-    } else {
-      tone = daysDiff <= 3 ? 'blue' : 'neutral';
-      const verb = isInstallux ? 'Départ le' : 'Livré le';
-      label = `${verb} ${formatShortDateFr(cmd.date_livraison)} (${daysDiff} j)`;
-    }
+    effectiveStatut = 'En attente';
+    tone = daysDiff <= 3 ? 'blue' : 'neutral';
+    const verb = isInstallux ? 'Départ le' : 'Livré le';
+    label = `${verb} ${formatShortDateFr(cmd.date_livraison)} (${daysDiff} j)`;
   }
 
   return {
     fournisseur,
     isInstallux,
     daysDiff,
+    isLivree,
+    effectiveStatut,
     tone,
     label,
   };
@@ -258,7 +276,7 @@ export interface ChantierReadiness {
 }
 
 export function getCommandeChronoDate(c: Commande): string | null {
-  return c.statut_livraison === 'Reçu' ? c.recu_le || c.date_livraison : c.date_livraison;
+  return c.date_livraison || c.recu_le || null;
 }
 
 export function computeLotReadiness(commandes: Commande[]): LotReadiness {
@@ -277,13 +295,11 @@ export function computeLotReadiness(commandes: Commande[]): LotReadiness {
     };
   }
 
-  const received = active.filter((c) => c.statut_livraison === 'Reçu');
-  const pending = active.filter((c) => c.statut_livraison !== 'Reçu');
+  const received = active.filter((c) => c.meta.isLivree);
+  const pending = active.filter((c) => !c.meta.isLivree);
   const allGreen = pending.length === 0;
   const missingDateCount = pending.filter((c) => !c.date_livraison).length;
-  const lateCount = pending.filter(
-    (c) => c.statut_livraison === 'Retard' || (c.meta.daysDiff !== null && c.meta.daysDiff < 0)
-  ).length;
+  const lateCount = 0;
 
   let greenDate: string | null = null;
   let expectedGreenDate: string | null = null;
@@ -291,7 +307,7 @@ export function computeLotReadiness(commandes: Commande[]): LotReadiness {
 
   if (allGreen) {
     const dates = active
-      .map((c) => c.recu_le || c.date_livraison)
+      .map((c) => c.date_livraison || c.recu_le)
       .filter((d): d is string => Boolean(d))
       .sort();
     greenDate = dates.length > 0 ? dates[dates.length - 1] : null;
@@ -304,7 +320,7 @@ export function computeLotReadiness(commandes: Commande[]): LotReadiness {
 
     if (missingDateCount === 0) {
       const allDates = active
-        .map((c) => (c.statut_livraison === 'Reçu' ? c.recu_le || c.date_livraison : c.date_livraison))
+        .map((c) => c.date_livraison || c.recu_le)
         .filter((d): d is string => Boolean(d))
         .sort();
       expectedGreenDate = allDates.length > 0 ? allDates[allDates.length - 1] : null;
@@ -313,11 +329,9 @@ export function computeLotReadiness(commandes: Commande[]): LotReadiness {
 
   const status: LotReadiness['status'] = allGreen
     ? 'green'
-    : lateCount > 0
-      ? 'late'
-      : missingDateCount > 0
-        ? 'tbd'
-        : 'pending';
+    : missingDateCount > 0
+      ? 'tbd'
+      : 'pending';
 
   return {
     totalCount: active.length,

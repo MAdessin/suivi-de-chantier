@@ -4,7 +4,6 @@ import {
   ArrowRight,
   CalendarCheck2,
   CalendarClock,
-  CheckCircle2,
   FileText,
   Sparkles,
 } from 'lucide-react';
@@ -125,7 +124,7 @@ export function ChronologiePage({
       if (item.readiness.fab.allGreen) fabGreen++;
       if (item.readiness.pose.allGreen) poseGreen++;
       sansDate += item.allCommandes.filter(
-        (c) => c.statut_livraison !== 'Reçu' && !c.date_livraison
+        (c) => !c.meta.isLivree && !c.date_livraison
       ).length;
     }
     return { suggestions, fabGreen, poseGreen, sansDate };
@@ -163,12 +162,12 @@ export function ChronologiePage({
         if (etatFilter !== 'Tous' && chantier.etat !== etatFilter) return false;
         if (quickFilter === 'suggestions' && !readiness.suggestedEtat) return false;
         if (quickFilter === 'pending') {
-          const hasPending = destCommandes.some((c) => c.statut_livraison !== 'Reçu');
+          const hasPending = destCommandes.some((c) => !c.meta.isLivree);
           if (!hasPending) return false;
         }
         if (quickFilter === 'tbd') {
           const hasTbd = destCommandes.some(
-            (c) => c.statut_livraison !== 'Reçu' && !c.date_livraison
+            (c) => !c.meta.isLivree && !c.date_livraison
           );
           if (!hasTbd) return false;
         }
@@ -193,7 +192,7 @@ export function ChronologiePage({
 
     for (const { chantier, readiness, destCommandes } of filteredChantiers) {
       for (const cmd of destCommandes) {
-        if (quickFilter === 'tbd' && (cmd.statut_livraison === 'Reçu' || cmd.date_livraison)) {
+        if (quickFilter === 'tbd' && (cmd.meta.isLivree || cmd.date_livraison)) {
           continue;
         }
         const dateKey = getCommandeChronoDate(cmd) || '__TBD__';
@@ -225,8 +224,8 @@ export function ChronologiePage({
 
   const sortedChantierCards = useMemo(() => {
     return [...filteredChantiers].sort((a, b) => {
-      const aHasTbd = a.destCommandes.some((c) => c.statut_livraison !== 'Reçu' && !c.date_livraison);
-      const bHasTbd = b.destCommandes.some((c) => c.statut_livraison !== 'Reçu' && !c.date_livraison);
+      const aHasTbd = a.destCommandes.some((c) => !c.meta.isLivree && !c.date_livraison);
+      const bHasTbd = b.destCommandes.some((c) => !c.meta.isLivree && !c.date_livraison);
       if (aHasTbd !== bHasTbd) return aHasTbd ? -1 : 1;
 
       const da = a.readiness.chronoDate;
@@ -254,9 +253,10 @@ export function ChronologiePage({
     }
   };
 
-  const handleMarkRecu = async (cmd: Commande, ch: Chantier) => {
+  const handleInlineDateChange = async (cmd: Commande, nextDate: string, ch: Chantier) => {
+    const val = nextDate || null;
     try {
-      await updateCommande(cmd.id, { statut_livraison: 'Reçu' });
+      await updateCommande(cmd.id, { date_livraison: val });
       const fresh = await load();
       onRefreshCounts();
 
@@ -276,22 +276,6 @@ export function ChronologiePage({
           return;
         }
       }
-      notify(`Commande « ${cmd.article} » marquée reçue`);
-    } catch (err: any) {
-      notify(err.message || 'Erreur lors de la mise à jour', 'error');
-    }
-  };
-
-  const handleInlineDateChange = async (cmd: Commande, nextDate: string) => {
-    const val = nextDate || null;
-    const patch: Record<string, any> = { date_livraison: val };
-    if (cmd.statut_livraison === 'Reçu') {
-      patch.recu_le = val;
-    }
-    try {
-      await updateCommande(cmd.id, patch);
-      await load();
-      onRefreshCounts();
       notify(val ? `Date mise à jour (${formatDateFr(val)})` : 'Date retirée');
     } catch (err: any) {
       notify(err.message || 'Erreur lors de la mise à jour de la date', 'error');
@@ -307,7 +291,7 @@ export function ChronologiePage({
         </span>
       );
     }
-    const tone = lot.lateCount > 0 ? 'red' : lot.missingDateCount > 0 ? 'amber' : 'blue';
+    const tone = lot.missingDateCount > 0 ? 'amber' : 'blue';
     const suffix = lot.expectedGreenDate
       ? ` · prévu ${formatDateFr(lot.expectedGreenDate)}`
       : lot.missingDateCount > 0
@@ -380,21 +364,11 @@ export function ChronologiePage({
           type="date"
           className="input"
           style={{ width: 130, minHeight: 28, padding: '2px 6px', fontSize: 12 }}
-          value={(c.statut_livraison === 'Reçu' ? c.recu_le || c.date_livraison : c.date_livraison) || ''}
-          onChange={(e) => handleInlineDateChange(c, e.target.value)}
+          value={c.date_livraison || ''}
+          onChange={(e) => handleInlineDateChange(c, e.target.value, ch)}
           aria-label={`Date pour ${c.article}`}
         />
         <span className={`badge ${c.meta.tone}`}>{c.meta.label}</span>
-        {c.statut_livraison !== 'Reçu' && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => handleMarkRecu(c, ch)}
-            title="Passer cette commande au vert (Reçu)"
-          >
-            <CheckCircle2 size={13} /> Reçu
-          </button>
-        )}
         <button type="button" className="btn btn-sm" onClick={() => onEditBon(c)}>
           <FileText size={13} /> {c.has_bon ? 'Bon' : 'Éditer'}
         </button>

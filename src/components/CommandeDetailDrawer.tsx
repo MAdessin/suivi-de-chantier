@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, FileText, Save, Trash2, X } from 'lucide-react';
-import { deleteCommande, formatDateFr, updateCommande } from '../api/client';
-import { normalizeFournisseur } from '../lib/domain';
+import { ExternalLink, FileText, Save, Trash2, X } from 'lucide-react';
+import { deleteCommande, updateCommande } from '../api/client';
+import {
+  computeCommandeMeta,
+  MODES_COMMANDE,
+  normalizeCommandeMode,
+  normalizeFournisseur,
+} from '../lib/domain';
 import { useToast } from './ToastProvider';
 import type { AppConfig, Chantier, Commande } from '../types';
 
@@ -44,7 +49,7 @@ export function CommandeDetailDrawer({
     setDestination(commande.destination || 'Fab');
     setDateCommande(commande.date_commande || '');
     setDateLivraison(commande.date_livraison || '');
-    setStatutLivraison(commande.statut_livraison || 'En attente');
+    setStatutLivraison(normalizeCommandeMode(commande.statut_livraison));
     setDelaiTexte(commande.delai_texte || '');
     setCommentaire(commande.commentaire || '');
   }, [commande]);
@@ -62,6 +67,11 @@ export function CommandeDetailDrawer({
 
   const isInstallux = normalizeFournisseur(fournisseur).toLowerCase() === 'installux';
   const linkedChantier = chantierId ? chantiers.find((c) => c.id === Number(chantierId)) : null;
+  const liveMeta = computeCommandeMeta({
+    fournisseur,
+    date_livraison: dateLivraison || null,
+    statut_livraison: statutLivraison,
+  });
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,29 +88,12 @@ export function CommandeDetailDrawer({
         destination,
         date_commande: dateCommande || null,
         date_livraison: dateLivraison || null,
-        statut_livraison: statutLivraison,
+        statut_livraison: normalizeCommandeMode(statutLivraison),
         delai_texte: delaiTexte,
         commentaire,
       };
-      if (statutLivraison === 'Reçu' && dateLivraison) {
-        payload.recu_le = dateLivraison;
-      }
       await updateCommande(commande.id, payload);
       notify('Commande mise à jour');
-      onUpdated();
-      onClose();
-    } catch (err: any) {
-      notify(err.message || 'Erreur lors de la mise à jour', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleMarkRecu = async () => {
-    setSaving(true);
-    try {
-      await updateCommande(commande.id, { statut_livraison: 'Reçu' });
-      notify('Commande marquée reçue');
       onUpdated();
       onClose();
     } catch (err: any) {
@@ -146,7 +139,7 @@ export function CommandeDetailDrawer({
               <span className={`badge ${commande.destination === 'Fab' ? 'blue' : commande.destination === 'Pose' ? 'red' : 'green'}`}>
                 {commande.destination}
               </span>
-              <span className={`badge ${commande.meta.tone}`}>{commande.meta.label}</span>
+              <span className={`badge ${liveMeta.tone}`}>{liveMeta.label}</span>
             </div>
             <div className="flex-row" style={{ gap: 6 }}>
               {onEditBon && (
@@ -269,14 +262,14 @@ export function CommandeDetailDrawer({
               </label>
 
               <label className="field">
-                <span className="field-label">Statut livraison</span>
+                <span className="field-label">Suivi</span>
                 <select
                   className="select"
                   value={statutLivraison}
                   onChange={(e) => setStatutLivraison(e.target.value)}
                 >
-                  {config.statutsLivraison.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                  {MODES_COMMANDE.map((m) => (
+                    <option key={m.value} value={m.value}>{m.label}</option>
                   ))}
                 </select>
               </label>
@@ -304,12 +297,6 @@ export function CommandeDetailDrawer({
               </label>
             </div>
 
-            {commande.recu_le && (
-              <div className="text-muted text-sm">
-                Reçu / Départ enregistré le : <strong>{formatDateFr(commande.recu_le)}</strong>
-              </div>
-            )}
-
             <label className="field">
               <span className="field-label">Commentaire</span>
               <textarea
@@ -323,19 +310,7 @@ export function CommandeDetailDrawer({
           </div>
         </div>
 
-        <div className="modal-foot" style={{ justifyContent: 'space-between' }}>
-          <div>
-            {statutLivraison !== 'Reçu' && (
-              <button
-                type="button"
-                className="btn"
-                disabled={saving}
-                onClick={handleMarkRecu}
-              >
-                <CheckCircle2 size={15} /> Marquer reçu
-              </button>
-            )}
-          </div>
+        <div className="modal-foot">
           <div className="flex-row" style={{ gap: 8 }}>
             <button type="button" className="btn" onClick={onClose}>
               Annuler

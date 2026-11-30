@@ -161,7 +161,7 @@ server.tool(
     chantier_id: z.number().int().optional(),
     destination: z.string().optional().describe('Fab, Pose, ou Fourniture Seul'),
     fournisseur: z.string().optional(),
-    statut_livraison: z.string().optional().describe('À commander, En attente, Reçu, Retard, Annulé'),
+    statut_livraison: z.string().optional().describe('À commander, En attente, Livré, Annulé'),
     en_retard_seulement: z.boolean().optional(),
   },
   async ({ chantier_id, destination, fournisseur, statut_livraison, en_retard_seulement }) => {
@@ -179,10 +179,6 @@ server.tool(
       where.push('c.fournisseur LIKE ?');
       params.push(`%${fournisseur}%`);
     }
-    if (statut_livraison) {
-      where.push('c.statut_livraison = ?');
-      params.push(statut_livraison);
-    }
     const rows = db
       .prepare(
         `SELECT c.*, ch.numero AS chantier_numero, ch.designation AS chantier_designation
@@ -193,7 +189,14 @@ server.tool(
       .all(...params)
       .map((c) => ({ ...c, meta: computeCommandeMeta(c) }));
 
-    const filtered = en_retard_seulement ? rows.filter((r) => r.meta.tone === 'red') : rows;
+    let filtered = rows;
+    if (statut_livraison) {
+      const target = statut_livraison === 'Reçu' ? 'Livré' : statut_livraison;
+      filtered = filtered.filter((r) => r.meta.effectiveStatut === target);
+    }
+    if (en_retard_seulement) {
+      filtered = filtered.filter((r) => r.meta.tone === 'red');
+    }
     return jsonResult(filtered);
   }
 );

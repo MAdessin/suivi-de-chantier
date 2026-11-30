@@ -14,6 +14,8 @@ export interface CommandeMeta {
   fournisseur: string;
   isInstallux: boolean;
   daysDiff: number | null;
+  isLivree: boolean;
+  effectiveStatut: 'À commander' | 'En attente' | 'Livré' | 'Annulé';
   tone: 'green' | 'red' | 'amber' | 'blue' | 'muted' | 'neutral';
   label: string;
 }
@@ -38,6 +40,7 @@ export interface Commande {
   bon_json: any | null;
   has_bon: boolean;
   commentaire: string;
+  created_at: string | null;
   meta: CommandeMeta;
 }
 
@@ -89,6 +92,7 @@ export interface Tache {
   commentaire: string;
   contenu_md: string;
   checklist_json: ChecklistItem[];
+  created_at: string | null;
   en_retard?: boolean;
 }
 

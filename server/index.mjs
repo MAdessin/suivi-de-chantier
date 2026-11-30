@@ -12,6 +12,7 @@ import {
   EQUIPE,
   ETATS_CHANTIER,
   FOURNISSEURS,
+  normalizeCommandeMode,
   normalizeFournisseur,
   safeJsonParse,
   STATUTS_DEPT,
@@ -152,12 +153,14 @@ app.get('/api/dashboard', (_req, res) => {
       `SELECT c.*, ch.numero AS chantier_numero, ch.designation AS chantier_designation
        FROM commandes c
        LEFT JOIN chantiers ch ON ch.id = c.chantier_id
-       WHERE c.statut_livraison IN ('À commander', 'En attente', 'Retard')
+       WHERE c.statut_livraison != 'Annulé'
          AND (c.date_livraison IS NULL OR c.date_livraison = '' OR c.fournisseur = '')
-       ORDER BY c.id DESC LIMIT 25`
+       ORDER BY c.id DESC LIMIT 50`
     )
     .all()
-    .map(enrichCommande);
+    .map(enrichCommande)
+    .filter((c) => !c.meta.isLivree)
+    .slice(0, 25);
 
   const planningAConfirmer = db
     .prepare(
@@ -190,12 +193,13 @@ app.get('/api/dashboard', (_req, res) => {
       `SELECT c.*, ch.numero AS chantier_numero, ch.designation AS chantier_designation
        FROM commandes c
        LEFT JOIN chantiers ch ON ch.id = c.chantier_id
-       WHERE c.statut_livraison IN ('En attente', 'Retard')
+       WHERE c.statut_livraison NOT IN ('Annulé', 'À commander')
          AND c.date_livraison IS NOT NULL
+         AND c.date_livraison >= ?
          AND c.date_livraison <= ?
        ORDER BY c.date_livraison ASC LIMIT 30`
     )
-    .all(in14Days)
+    .all(today, in14Days)
     .map(enrichCommande);
 
   const planningSemaine = db
@@ -283,7 +287,7 @@ app.get('/api/chantiers/:id', (req, res) => {
   const ch = db.prepare('SELECT * FROM chantiers WHERE id = ?').get(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Chantier introuvable' });
   const commandes = db
-    .prepare("SELECT * FROM commandes WHERE chantier_id = ? ORDER BY COALESCE(date_livraison, '9999-12-31') ASC, id DESC")
+    .prepare('SELECT * FROM commandes WHERE chantier_id = ? ORDER BY created_at DESC, id DESC')
     .all(ch.id)
     .map(enrichCommande);
   const planning = db
@@ -291,7 +295,7 @@ app.get('/api/chantiers/:id', (req, res) => {
     .all(ch.id)
     .map(enrichPlanning);
   const taches = db
-    .prepare("SELECT * FROM taches WHERE chantier_id = ? ORDER BY CASE WHEN statut = 'Terminé' THEN 1 ELSE 0 END, COALESCE(date_limite, '9999-12-31') ASC")
+    .prepare('SELECT * FROM taches WHERE chantier_id = ? ORDER BY created_at DESC, id DESC')
     .all(ch.id);
   res.json({
     ...ch,
@@ -391,10 +395,6 @@ app.get('/api/commandes', (req, res) => {
     where.push('c.fournisseur = ?');
     params.push(String(fournisseur));
   }
-  if (statut_livraison && statut_livraison !== 'Tous') {
-    where.push('c.statut_livraison = ?');
-    params.push(String(statut_livraison));
-  }
   if (q) {
     const like = `%${String(q).trim()}%`;
     where.push('(c.article LIKE ? OR c.nom_complet LIKE ? OR c.fournisseur LIKE ? OR ch.numero LIKE ? OR ch.designation LIKE ?)');
@@ -405,12 +405,29 @@ app.get('/api/commandes', (req, res) => {
     FROM commandes c
     LEFT JOIN chantiers ch ON ch.id = c.chantier_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-    ORDER BY
-      CASE c.statut_livraison WHEN 'Retard' THEN 0 WHEN 'À commander' THEN 1 WHEN 'En attente' THEN 2 WHEN 'Reçu' THEN 3 ELSE 4 END,
-      COALESCE(c.date_livraison, '9999-12-31') ASC,
-      c.id DESC
+    ORDER BY COALESCE(c.date_livraison, '9999-12-31') ASC, c.id DESC
   `;
-  res.json(db.prepare(sql).all(...params).map(enrichCommande));
+  let list = db.prepare(sql).all(...params).map(enrichCommande);
+  if (statut_livraison && statut_livraison !== 'Tous') {
+    const target = statut_livraison === 'Reçu' ? 'Livré' : String(statut_livraison);
+    list = list.filter((c) => c.meta.effectiveStatut === target);
+  }
+  const orderWeight = {
+    'À commander': 0,
+    'En attente': 1,
+    Livré: 2,
+    Annulé: 3,
+  };
+  list.sort((a, b) => {
+    const wa = orderWeight[a.meta.effectiveStatut] ?? 4;
+    const wb = orderWeight[b.meta.effectiveStatut] ?? 4;
+    if (wa !== wb) return wa - wb;
+    if (a.meta.effectiveStatut === 'Livré') {
+      return (b.date_livraison || '').localeCompare(a.date_livraison || '');
+    }
+    return (a.date_livraison || '9999-12-31').localeCompare(b.date_livraison || '9999-12-31');
+  });
+  res.json(list);
 });
 
 app.post('/api/commandes', (req, res) => {
@@ -425,8 +442,8 @@ app.post('/api/commandes', (req, res) => {
   }
   const fournisseur = normalizeFournisseur(b.fournisseur || '');
   const nomComplet = b.nom_complet || (chantierNumero ? `${chantierNumero} - ${article}` : article);
-  const statut = b.statut_livraison || 'En attente';
-  const recuLe = statut === 'Reçu' ? b.recu_le || todayIso() : b.recu_le || null;
+  const statut = normalizeCommandeMode(b.statut_livraison);
+  const recuLe = null;
 
   const row = db
     .prepare(
@@ -553,10 +570,11 @@ app.patch('/api/commandes/:id', (req, res) => {
   const article = b.article !== undefined ? String(b.article).trim() : existing.article;
   const fournisseur =
     b.fournisseur !== undefined ? normalizeFournisseur(b.fournisseur) : existing.fournisseur;
-  const statut = b.statut_livraison !== undefined ? b.statut_livraison : existing.statut_livraison;
-  let recuLe = b.recu_le !== undefined ? b.recu_le || null : existing.recu_le;
-  if (statut === 'Reçu' && !recuLe) recuLe = todayIso();
-  if (statut !== 'Reçu' && b.statut_livraison !== undefined) recuLe = null;
+  const statut =
+    b.statut_livraison !== undefined
+      ? normalizeCommandeMode(b.statut_livraison)
+      : existing.statut_livraison;
+  const recuLe = existing.recu_le;
 
   let nomComplet = b.nom_complet !== undefined ? String(b.nom_complet) : existing.nom_complet;
   if (b.article !== undefined || b.chantier_id !== undefined) {

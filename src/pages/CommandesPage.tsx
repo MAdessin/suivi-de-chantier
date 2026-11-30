@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarCheck2, CheckCircle2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
+import { CalendarCheck2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
 import {
   createCommande,
   deleteCommande,
-  formatDateFr,
   listCommandes,
   saveCommandeFromBon,
   updateCommande,
 } from '../api/client';
+import { MODES_COMMANDE, normalizeCommandeMode } from '../lib/domain';
 import type { NavTab } from '../components/Layout';
 import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, Commande } from '../types';
@@ -151,7 +151,15 @@ export function CommandesPage({
         </select>
         <select className="select" value={statut} onChange={(e) => setStatut(e.target.value)}>
           <option value="Tous">Tous statuts</option>
-          {config.statutsLivraison.map((s) => <option key={s} value={s}>{s}</option>)}
+          {config.statutsLivraison.map((s) => (
+            <option key={s} value={s}>
+              {s === 'En attente'
+                ? 'En attente / À venir'
+                : s === 'Livré'
+                  ? 'Livré / Départ effectué'
+                  : s}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -200,6 +208,7 @@ export function CommandesPage({
                           onChange={async (e) => {
                             await updateCommande(c.id, { date_livraison: e.target.value || null });
                             await load();
+                            onRefreshCounts();
                           }}
                         />
                         <span className={`badge ${c.meta.tone}`}>{c.meta.label}</span>
@@ -208,20 +217,17 @@ export function CommandesPage({
                     <td>
                       <select
                         className="select"
-                        style={{ width: 114, minHeight: 28, padding: '2px 5px', fontSize: 12.5 }}
-                        value={c.statut_livraison}
+                        style={{ width: 122, minHeight: 28, padding: '2px 5px', fontSize: 12.5 }}
+                        value={normalizeCommandeMode(c.statut_livraison)}
                         onChange={(e) => updateStatut(c.id, e.target.value)}
                       >
-                        {config.statutsLivraison.map((s) => <option key={s} value={s}>{s}</option>)}
+                        {MODES_COMMANDE.map((m) => (
+                          <option key={m.value} value={m.value}>{m.shortLabel}</option>
+                        ))}
                       </select>
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                        {c.statut_livraison !== 'Reçu' && (
-                          <button type="button" className="btn btn-sm" title="Marquer reçu" onClick={() => updateStatut(c.id, 'Reçu')}>
-                            <CheckCircle2 size={14} /> Reçu
-                          </button>
-                        )}
                         <button type="button" className="btn btn-sm" onClick={() => onEditBon(c)}>
                           <FileText size={14} /> {c.has_bon ? 'Bon' : 'Éditer'}
                         </button>
@@ -258,20 +264,30 @@ export function CommandesPage({
                 <div className="text-muted text-sm">{c.meta.fournisseur || 'Fournisseur N/C'} · {c.chantier_designation || 'Sans chantier'}</div>
               </div>
               <div className="flex-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <select
-                  className="select"
-                  style={{ maxWidth: 150, minHeight: 34 }}
-                  value={c.statut_livraison}
-                  onChange={(e) => updateStatut(c.id, e.target.value)}
-                >
-                  {config.statutsLivraison.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <input
+                    type="date"
+                    className="input"
+                    style={{ width: 136, minHeight: 34, padding: '2px 6px', fontSize: 12.5 }}
+                    value={c.date_livraison || ''}
+                    onChange={async (e) => {
+                      await updateCommande(c.id, { date_livraison: e.target.value || null });
+                      await load();
+                      onRefreshCounts();
+                    }}
+                  />
+                  <select
+                    className="select"
+                    style={{ maxWidth: 135, minHeight: 34 }}
+                    value={normalizeCommandeMode(c.statut_livraison)}
+                    onChange={(e) => updateStatut(c.id, e.target.value)}
+                  >
+                    {MODES_COMMANDE.map((m) => (
+                      <option key={m.value} value={m.value}>{m.shortLabel}</option>
+                    ))}
+                  </select>
+                </div>
                 <div className="flex-row" style={{ gap: 6 }}>
-                  {c.statut_livraison !== 'Reçu' && (
-                    <button type="button" className="btn btn-sm" onClick={() => updateStatut(c.id, 'Reçu')}>
-                      <CheckCircle2 size={14} /> Reçu
-                    </button>
-                  )}
                   <button type="button" className="btn btn-sm" onClick={() => onEditBon(c)}>
                     <FileText size={14} /> {c.has_bon ? 'Bon' : 'Éditer'}
                   </button>
@@ -325,14 +341,14 @@ export function CommandesPage({
                   <input className="input" type="date" value={form.date_livraison} onChange={(e) => setForm({ ...form, date_livraison: e.target.value })} />
                 </label>
                 <label className="field">
-                  <span className="field-label">Statut</span>
+                  <span className="field-label">Suivi</span>
                   <select className="select" value={form.statut_livraison} onChange={(e) => setForm({ ...form, statut_livraison: e.target.value })}>
-                    {config.statutsLivraison.map((s) => <option key={s} value={s}>{s}</option>)}
+                    {MODES_COMMANDE.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </label>
               </div>
               <div className="text-muted text-sm">
-                Astuce : aujourd’hui ({formatDateFr(new Date().toISOString().slice(0, 10))}), pour Installux le suivi affiche automatiquement « Départ ».
+                Astuce : la commande passe automatiquement au vert dès la date de livraison atteinte (et affiche « Départ » pour Installux).
               </div>
             </div>
             <div className="modal-foot">

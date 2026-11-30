@@ -14,7 +14,6 @@ import {
   formatDateFr,
   formatEuro,
   getDashboardData,
-  updateCommande,
   updatePlanning,
   updateTache,
 } from '../api/client';
@@ -64,12 +63,6 @@ export function DashboardPage({
   }
 
   const countByEtat = new Map(data.etatsCounts.map((e) => [e.etat, e.count]));
-
-  const markCommandeRecue = async (id: number) => {
-    await updateCommande(id, { statut_livraison: 'Reçu' });
-    await load();
-    onRefreshCounts();
-  };
 
   const markTacheDone = async (id: number) => {
     await updateTache(id, { statut: 'Terminé' });
@@ -278,7 +271,7 @@ export function DashboardPage({
           </div>
           <div className="table-wrap">
             {data.livraisonsProches.length === 0 ? (
-              <div className="empty-state">Aucune livraison en attente sous 14 jours.</div>
+              <div className="empty-state">Aucune livraison ou départ prévu sous 14 jours.</div>
             ) : (
               <table className="data-table">
                 <tbody>
@@ -293,17 +286,8 @@ export function DashboardPage({
                           {c.fournisseur || 'Fournisseur N/C'} · {c.destination}
                         </div>
                       </td>
-                      <td>
+                      <td style={{ textAlign: 'right' }}>
                         <span className={`badge ${c.meta.tone}`}>{c.meta.label}</span>
-                      </td>
-                      <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => markCommandeRecue(c.id)}
-                        >
-                          Reçu
-                        </button>
                       </td>
                     </tr>
                   ))}

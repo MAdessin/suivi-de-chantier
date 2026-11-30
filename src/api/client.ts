@@ -7,6 +7,8 @@ import {
   EQUIPE,
   ETATS_CHANTIER,
   FOURNISSEURS,
+  isCommandeLivree,
+  normalizeCommandeMode,
   normalizeFournisseur,
   PRIORITES_TACHE,
   STATUTS_DEPT,
@@ -48,7 +50,7 @@ export function formatEuro(val: number | null | undefined): string {
 
 export function formatDateFr(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  const d = iso.includes('T') ? new Date(iso) : new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString('fr-FR');
 }
@@ -105,6 +107,7 @@ function enrichCommande(row: any): Commande {
     bon_json: row.bon_json ?? null,
     has_bon: Boolean(row.bon_json),
     commentaire: row.commentaire || '',
+    created_at: row.created_at ?? null,
     meta,
   };
 }
@@ -146,6 +149,7 @@ function enrichTache(row: any, today = todayIso()): Tache {
     commentaire: row.commentaire || '',
     contenu_md: row.contenu_md || '',
     checklist_json: checklist,
+    created_at: row.created_at ?? null,
     en_retard: Boolean(row.date_limite && row.date_limite < today && row.statut !== 'Terminé'),
   };
 }
@@ -302,13 +306,15 @@ export async function getDashboardData(): Promise<DashboardData> {
       supabase
         .from('commandes')
         .select('*, chantiers(numero, designation, etat, statut_archive)')
-        .in('statut_livraison', ['À commander', 'En attente', 'Retard'])
+        .neq('statut_livraison', 'Annulé')
+        .or('date_livraison.is.null,fournisseur.eq.')
         .order('id', { ascending: false }),
       supabase
         .from('commandes')
         .select('*, chantiers(numero, designation, etat, statut_archive)')
-        .in('statut_livraison', ['En attente', 'Retard'])
+        .not('statut_livraison', 'in', '("Annulé","À commander")')
         .not('date_livraison', 'is', null)
+        .gte('date_livraison', today)
         .lte('date_livraison', in14Iso)
         .order('date_livraison', { ascending: true }),
       supabase
@@ -344,9 +350,9 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   const commandesIncompletes = (throwIfError(cmdIncompleteRes) || [])
     .filter((c: any) => isChantierNonArchive(c.chantiers))
-    .filter((c: any) => !c.date_livraison || !c.fournisseur)
-    .slice(0, 50)
-    .map(enrichCommande);
+    .map(enrichCommande)
+    .filter((c) => !c.meta.isLivree && (!c.date_livraison || !c.fournisseur))
+    .slice(0, 50);
 
   const allPlanning = (throwIfError(planRes) || [])
     .filter((p: any) => isChantierNonArchive(p.chantiers))
@@ -389,12 +395,13 @@ export async function getDashboardData(): Promise<DashboardData> {
 
 // --- Compteurs globaux sidebar ---
 export async function getGlobalSidebarCounts() {
+  const today = todayIso();
   const [chRes, cmdRes, tachesRes, archRes, deptRes] = await Promise.all([
     supabase.from('chantiers').select('id', { count: 'exact', head: true }).eq('statut_archive', 'Actif'),
     supabase
       .from('commandes')
-      .select('id, chantiers!left(statut_archive)')
-      .not('statut_livraison', 'in', '("Reçu","Annulé")'),
+      .select('id, date_livraison, statut_livraison, chantiers!left(statut_archive)')
+      .neq('statut_livraison', 'Annulé'),
     supabase
       .from('taches')
       .select('id, chantiers!left(statut_archive)')
@@ -406,7 +413,9 @@ export async function getGlobalSidebarCounts() {
       .in('statut', ['Devis', 'Accepté']),
   ]);
 
-  const cmdActives = (cmdRes.data || []).filter((c: any) => isChantierNonArchive(c.chantiers)).length;
+  const cmdActives = (cmdRes.data || []).filter(
+    (c: any) => isChantierNonArchive(c.chantiers) && !isCommandeLivree(c, today)
+  ).length;
   const tachesActives = (tachesRes.data || []).filter((t: any) => isChantierNonArchive(t.chantiers)).length;
 
   return {
@@ -487,6 +496,18 @@ export async function listChantiers(opts?: {
   });
 }
 
+function compareCreatedDesc(
+  a: { created_at: string | null; id: number },
+  b: { created_at: string | null; id: number }
+): number {
+  const ta = a.created_at ? Date.parse(a.created_at) : 0;
+  const tb = b.created_at ? Date.parse(b.created_at) : 0;
+  const validA = Number.isFinite(ta) ? ta : 0;
+  const validB = Number.isFinite(tb) ? tb : 0;
+  if (validA !== validB) return validB - validA;
+  return b.id - a.id;
+}
+
 export async function getChantierDetail(id: number): Promise<ChantierDetail> {
   const [chRes, pjRes] = await Promise.all([
     supabase
@@ -509,9 +530,7 @@ export async function getChantierDetail(id: number): Promise<ChantierDetail> {
         chantier_archive: ch.statut_archive,
       })
     )
-    .sort((a: Commande, b: Commande) =>
-      (a.date_livraison || '9999-12-31').localeCompare(b.date_livraison || '9999-12-31')
-    );
+    .sort(compareCreatedDesc);
 
   const planning = (ch.planning || [])
     .map(enrichPlanning)
@@ -531,12 +550,7 @@ export async function getChantierDetail(id: number): Promise<ChantierDetail> {
         today
       )
     )
-    .sort((a: Tache, b: Tache) => {
-      const da = a.statut === 'Terminé' ? 1 : 0;
-      const db = b.statut === 'Terminé' ? 1 : 0;
-      if (da !== db) return da - db;
-      return (a.date_limite || '9999-12-31').localeCompare(b.date_limite || '9999-12-31');
-    });
+    .sort(compareCreatedDesc);
 
   const dessins = (ch.dessins || []).map(enrichDessin);
 
@@ -622,13 +636,14 @@ export async function listCommandes(opts?: {
   if (opts?.fournisseur && opts.fournisseur !== 'Tous') {
     req = req.eq('fournisseur', opts.fournisseur);
   }
-  if (opts?.statut_livraison && opts.statut_livraison !== 'Tous') {
-    req = req.eq('statut_livraison', opts.statut_livraison);
-  }
 
   let list = (throwIfError(await req) || []).map(enrichCommande);
 
   list = list.filter((c) => c.chantier_archive !== 'Archivé');
+  if (opts?.statut_livraison && opts.statut_livraison !== 'Tous') {
+    const target = opts.statut_livraison === 'Reçu' ? 'Livré' : opts.statut_livraison;
+    list = list.filter((c) => c.meta.effectiveStatut === target);
+  }
   if (opts?.q?.trim()) {
     const q = opts.q.trim().toLowerCase();
     list = list.filter(
@@ -641,16 +656,18 @@ export async function listCommandes(opts?: {
   }
 
   const orderWeight: Record<string, number> = {
-    Retard: 0,
-    'À commander': 1,
-    'En attente': 2,
-    Reçu: 3,
-    Annulé: 4,
+    'À commander': 0,
+    'En attente': 1,
+    Livré: 2,
+    Annulé: 3,
   };
   return list.sort((a, b) => {
-    const wa = orderWeight[a.statut_livraison] ?? 5;
-    const wb = orderWeight[b.statut_livraison] ?? 5;
+    const wa = orderWeight[a.meta.effectiveStatut] ?? 4;
+    const wb = orderWeight[b.meta.effectiveStatut] ?? 4;
     if (wa !== wb) return wa - wb;
+    if (a.meta.effectiveStatut === 'Livré') {
+      return (b.date_livraison || '').localeCompare(a.date_livraison || '');
+    }
     return (a.date_livraison || '9999-12-31').localeCompare(b.date_livraison || '9999-12-31');
   });
 }
@@ -676,7 +693,7 @@ export async function createCommande(input: {
     chNumero = data?.numero || '';
   }
   const fournisseur = normalizeFournisseur(input.fournisseur || '');
-  const statut = input.statut_livraison || 'En attente';
+  const statut = normalizeCommandeMode(input.statut_livraison);
   const row = throwIfError(
     await supabase
       .from('commandes')
@@ -689,7 +706,7 @@ export async function createCommande(input: {
         date_commande: input.date_commande || todayIso(),
         date_livraison: input.date_livraison || null,
         statut_livraison: statut,
-        recu_le: statut === 'Reçu' ? todayIso() : null,
+        recu_le: null,
         delai_texte: input.delai_texte || '',
         commentaire: input.commentaire || '',
       })
@@ -704,10 +721,8 @@ export async function updateCommande(id: number, patch: Record<string, any>): Pr
   if (payload.fournisseur !== undefined) {
     payload.fournisseur = normalizeFournisseur(payload.fournisseur);
   }
-  if (payload.statut_livraison === 'Reçu' && payload.recu_le === undefined) {
-    payload.recu_le = todayIso();
-  } else if (payload.statut_livraison && payload.statut_livraison !== 'Reçu' && payload.recu_le === undefined) {
-    payload.recu_le = null;
+  if (payload.statut_livraison !== undefined) {
+    payload.statut_livraison = normalizeCommandeMode(payload.statut_livraison);
   }
   const row = throwIfError(
     await supabase
