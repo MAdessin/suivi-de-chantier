@@ -13,6 +13,8 @@ import { ToastProvider } from './components/ToastProvider';
 import { supabase } from './lib/supabase';
 import { BoiteAOutilsPage } from './pages/BoiteAOutilsPage';
 import { ChantiersPage } from './pages/ChantiersPage';
+import { ChronologiePage } from './pages/ChronologiePage';
+import { CommandesADaterPage } from './pages/CommandesADaterPage';
 import { CommandesPage } from './pages/CommandesPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DeptBpuPage } from './pages/DeptBpuPage';
@@ -28,6 +30,8 @@ const TAB_TO_PATH: Record<NavTab, string> = {
   chantiers: '/chantiers',
   archives: '/archives',
   commandes: '/commandes',
+  'commandes-a-dater': '/commandes/a-dater',
+  chronologie: '/chronologie',
   planning: '/planning',
   taches: '/taches',
   dessins: '/dessins',
@@ -60,6 +64,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
     chantiers: 0,
     archives: 0,
     commandesAttente: 0,
+    commandesSansDate: 0,
     tachesOuvertes: 0,
     deptActifs: 0,
   });
@@ -176,6 +181,34 @@ function AppShell({ userEmail }: { userEmail: string }) {
               chantiers={chantiers}
               onOpenNewBon={() => setBonModal({ open: true, chantierId: null, editing: null })}
               onEditBon={(cmd) => setBonModal({ open: true, chantierId: cmd.chantier_id, editing: cmd })}
+              onNavigate={handleNavigate}
+              onRefreshCounts={loadGlobal}
+            />
+          }
+        />
+        <Route
+          path="/commandes/a-dater"
+          element={
+            <CommandesADaterPage
+              key={`cmd-dater-${refreshTick}`}
+              config={config}
+              onOpenNewBon={() => setBonModal({ open: true, chantierId: null, editing: null })}
+              onEditBon={(cmd) => setBonModal({ open: true, chantierId: cmd.chantier_id, editing: cmd })}
+              onNavigateCommandes={() => handleNavigate('commandes')}
+              onNavigateChantier={(chId) => handleNavigate('chantiers', chId)}
+              onRefreshCounts={loadGlobal}
+            />
+          }
+        />
+        <Route
+          path="/chronologie"
+          element={
+            <ChronologiePage
+              key={`chrono-${refreshTick}`}
+              config={config}
+              onEditBon={(cmd) => setBonModal({ open: true, chantierId: cmd.chantier_id, editing: cmd })}
+              onNavigateChantier={(chId) => handleNavigate('chantiers', chId)}
+              onNavigateADater={() => handleNavigate('commandes-a-dater')}
               onRefreshCounts={loadGlobal}
             />
           }

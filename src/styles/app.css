@@ -204,6 +204,13 @@ button:disabled {
   color: var(--muted);
 }
 
+.nav-count.amber {
+  background: var(--tone-amber-bg);
+  color: var(--tone-amber-fg);
+  border-color: var(--tone-amber-border);
+  font-weight: 700;
+}
+
 .sidebar-footer {
   margin-top: auto;
   padding-top: 12px;
@@ -660,6 +667,41 @@ button:disabled {
 .kanban-card:hover {
   border-color: var(--line-strong);
   box-shadow: var(--shadow-sm);
+}
+
+.kanban-card[draggable='true'] {
+  cursor: grab;
+  transition: opacity 0.14s ease-out, border-color 0.14s ease-out, box-shadow 0.14s ease-out;
+}
+
+.kanban-card[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.kanban-card.is-dragging {
+  opacity: 0.45;
+  border: 1px dashed var(--focus);
+}
+
+.kanban-col.is-drag-over {
+  background: var(--surface-hover);
+  border: 2px dashed var(--focus);
+}
+
+.kanban-drop-hint {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--focus);
+  background: var(--surface);
+  color: var(--focus);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.kanban-grip {
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 /* Drawer latéral */
@@ -1327,6 +1369,88 @@ button:disabled {
   gap: 6px;
 }
 
+/* Chronologie & Dates à déterminer */
+.date-validate-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chrono-date-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chrono-date-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.chrono-chantier-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chrono-chantier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chrono-lot-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chrono-lot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chrono-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chrono-cmd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
 /* Responsive Desktop / Mobile toggles */
 .mobile-cards {
   display: none;
@@ -1460,5 +1584,10 @@ button:disabled {
   }
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chrono-chantier-head,
+  .chrono-cmd-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

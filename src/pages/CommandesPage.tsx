@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
+import { CalendarCheck2, CalendarClock, CheckCircle2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
 import {
   createCommande,
   deleteCommande,
@@ -8,6 +8,7 @@ import {
   saveCommandeFromBon,
   updateCommande,
 } from '../api/client';
+import type { NavTab } from '../components/Layout';
 import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, Commande } from '../types';
 
@@ -16,6 +17,7 @@ interface CommandesPageProps {
   chantiers: Chantier[];
   onOpenNewBon: () => void;
   onEditBon: (cmd: Commande) => void;
+  onNavigate?: (tab: NavTab) => void;
   onRefreshCounts: () => void;
 }
 
@@ -24,6 +26,7 @@ export function CommandesPage({
   chantiers,
   onOpenNewBon,
   onEditBon,
+  onNavigate,
   onRefreshCounts,
 }: CommandesPageProps) {
   const { notify } = useToast();
@@ -113,6 +116,16 @@ export function CommandesPage({
           </p>
         </div>
         <div className="header-actions">
+          {onNavigate && (
+            <>
+              <button type="button" className="btn" onClick={() => onNavigate('commandes-a-dater')}>
+                <CalendarClock size={15} /> Dates à déterminer
+              </button>
+              <button type="button" className="btn" onClick={() => onNavigate('chronologie')}>
+                <CalendarCheck2 size={15} /> Chronologie
+              </button>
+            </>
+          )}
           <input ref={jsonUploadRef} type="file" accept=".json,application/json" hidden onChange={handleImportJsonFile} />
           <button type="button" className="btn" onClick={() => jsonUploadRef.current?.click()}>
             <Upload size={15} /> Importer .json

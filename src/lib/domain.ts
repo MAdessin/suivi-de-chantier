@@ -1,4 +1,4 @@
-import type { CommandeMeta } from '../types';
+import type { Chantier, Commande, CommandeMeta } from '../types';
 
 export const ETATS_CHANTIER = [
   'Devis accepté',
@@ -235,4 +235,140 @@ export function computeWeekLabel(dateIso: string | null | undefined): string {
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
   const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
   return `Semaine ${weekNo} - ${d.getUTCFullYear()}`;
+}
+
+export interface LotReadiness {
+  totalCount: number;
+  receivedCount: number;
+  missingDateCount: number;
+  lateCount: number;
+  allGreen: boolean;
+  greenDate: string | null;
+  expectedGreenDate: string | null;
+  nextPendingDate: string | null;
+  status: 'empty' | 'green' | 'late' | 'tbd' | 'pending';
+}
+
+export interface ChantierReadiness {
+  fab: LotReadiness;
+  pose: LotReadiness;
+  suggestedEtat: string | null;
+  suggestedReason: string | null;
+  chronoDate: string | null;
+}
+
+export function getCommandeChronoDate(c: Commande): string | null {
+  return c.statut_livraison === 'Reçu' ? c.recu_le || c.date_livraison : c.date_livraison;
+}
+
+export function computeLotReadiness(commandes: Commande[]): LotReadiness {
+  const active = commandes.filter((c) => c.statut_livraison !== 'Annulé');
+  if (active.length === 0) {
+    return {
+      totalCount: 0,
+      receivedCount: 0,
+      missingDateCount: 0,
+      lateCount: 0,
+      allGreen: false,
+      greenDate: null,
+      expectedGreenDate: null,
+      nextPendingDate: null,
+      status: 'empty',
+    };
+  }
+
+  const received = active.filter((c) => c.statut_livraison === 'Reçu');
+  const pending = active.filter((c) => c.statut_livraison !== 'Reçu');
+  const allGreen = pending.length === 0;
+  const missingDateCount = pending.filter((c) => !c.date_livraison).length;
+  const lateCount = pending.filter(
+    (c) => c.statut_livraison === 'Retard' || (c.meta.daysDiff !== null && c.meta.daysDiff < 0)
+  ).length;
+
+  let greenDate: string | null = null;
+  let expectedGreenDate: string | null = null;
+  let nextPendingDate: string | null = null;
+
+  if (allGreen) {
+    const dates = active
+      .map((c) => c.recu_le || c.date_livraison)
+      .filter((d): d is string => Boolean(d))
+      .sort();
+    greenDate = dates.length > 0 ? dates[dates.length - 1] : null;
+  } else {
+    const pendingDates = pending
+      .map((c) => c.date_livraison)
+      .filter((d): d is string => Boolean(d))
+      .sort();
+    nextPendingDate = pendingDates.length > 0 ? pendingDates[0] : null;
+
+    if (missingDateCount === 0) {
+      const allDates = active
+        .map((c) => (c.statut_livraison === 'Reçu' ? c.recu_le || c.date_livraison : c.date_livraison))
+        .filter((d): d is string => Boolean(d))
+        .sort();
+      expectedGreenDate = allDates.length > 0 ? allDates[allDates.length - 1] : null;
+    }
+  }
+
+  const status: LotReadiness['status'] = allGreen
+    ? 'green'
+    : lateCount > 0
+      ? 'late'
+      : missingDateCount > 0
+        ? 'tbd'
+        : 'pending';
+
+  return {
+    totalCount: active.length,
+    receivedCount: received.length,
+    missingDateCount,
+    lateCount,
+    allGreen,
+    greenDate,
+    expectedGreenDate,
+    nextPendingDate,
+    status,
+  };
+}
+
+export function computeChantierReadiness(ch: Chantier): ChantierReadiness {
+  const fab = computeLotReadiness(ch.commandes_fab || []);
+  const pose = computeLotReadiness(ch.commandes_pose || []);
+
+  let suggestedEtat: string | null = null;
+  let suggestedReason: string | null = null;
+
+  if (ch.etat === 'Commandes passées' && fab.allGreen) {
+    suggestedEtat = 'Prêt à Fabriquer';
+    suggestedReason = 'Toutes les commandes Fab sont au vert';
+  } else if (ch.etat === 'Commandes passées' && fab.totalCount === 0 && pose.allGreen) {
+    suggestedEtat = 'Prêt à Poser';
+    suggestedReason = 'Toutes les commandes Pose sont au vert';
+  } else if (ch.etat === 'Prêt à Fabriquer' && pose.allGreen) {
+    suggestedEtat = 'Prêt à Poser';
+    suggestedReason = 'Toutes les commandes Pose sont au vert';
+  }
+
+  const pendingDates = [fab.nextPendingDate, pose.nextPendingDate]
+    .filter((d): d is string => Boolean(d))
+    .sort();
+  const greenDates = [fab.greenDate, pose.greenDate]
+    .filter((d): d is string => Boolean(d))
+    .sort();
+
+  const chronoDate =
+    pendingDates.length > 0
+      ? pendingDates[0]
+      : greenDates.length > 0
+        ? greenDates[greenDates.length - 1]
+        : null;
+
+  return {
+    fab,
+    pose,
+    suggestedEtat,
+    suggestedReason,
+    chronoDate,
+  };
 }

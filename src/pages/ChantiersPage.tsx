@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
   CalendarPlus,
   CheckCircle2,
   FileText,
+  GripVertical,
   Layers,
   PackagePlus,
   Paperclip,
@@ -33,7 +34,7 @@ import {
   updateTache,
   uploadAttachment,
 } from '../api/client';
-import { JALONS_CHANTIER } from '../lib/domain';
+import { computeChantierReadiness, JALONS_CHANTIER } from '../lib/domain';
 import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, ChantierDetail, Commande, PieceJointe } from '../types';
 
@@ -78,6 +79,9 @@ export function ChantiersPage({
   const [drawerTab, setDrawerTab] = useState<'commandes' | 'planning' | 'taches' | 'dessins' | 'docs'>('commandes');
   const [creating, setCreating] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverEtat, setDragOverEtat] = useState<string | null>(null);
+  const justDraggedRef = useRef(false);
   const [newForm, setNewForm] = useState({
     numero: '',
     designation: '',
@@ -167,6 +171,35 @@ export function ChantiersPage({
     await updateChantier(selected.id, patch);
     await Promise.all([load(), loadDetail(selected.id)]);
     onRefreshCounts();
+  };
+
+  const handleDropOnEtat = async (e: React.DragEvent, targetEtat: string) => {
+    e.preventDefault();
+    const rawId = draggingId ?? Number(e.dataTransfer.getData('text/plain'));
+    setDraggingId(null);
+    setDragOverEtat(null);
+    if (!rawId) return;
+
+    const ch = chantiers.find((c) => c.id === rawId);
+    if (!ch || ch.etat === targetEtat) return;
+
+    const prev = chantiers;
+    setChantiers((list) => list.map((item) => (item.id === ch.id ? { ...item, etat: targetEtat } : item)));
+
+    try {
+      await updateChantier(ch.id, { etat: targetEtat });
+      if (selected?.id === ch.id) {
+        await loadDetail(ch.id);
+      }
+      onRefreshCounts();
+      if (etatFilter !== 'Tous') {
+        await load();
+      }
+      notify(`${ch.numero ? `${ch.numero} · ` : ''}${ch.designation} → ${targetEtat}`);
+    } catch (err: any) {
+      setChantiers(prev);
+      notify(err.message || 'Impossible de déplacer le chantier', 'error');
+    }
   };
 
   const toggleArchiveSelected = async () => {
@@ -365,7 +398,9 @@ export function ChantiersPage({
                       <td colSpan={7} className="empty-state">Aucun chantier trouvé.</td>
                     </tr>
                   ) : (
-                    chantiers.map((ch) => (
+                    chantiers.map((ch) => {
+                      const readiness = computeChantierReadiness(ch);
+                      return (
                       <tr key={ch.id} className="clickable" onClick={() => loadDetail(ch.id)}>
                         <td>
                           {ch.numero ? <span className="num-badge">{ch.numero}</span> : <span className="text-muted">—</span>}
@@ -382,6 +417,11 @@ export function ChantiersPage({
                         </td>
                         <td>
                           <div className="cmd-stack">
+                            {readiness.fab.allGreen && readiness.fab.greenDate && (
+                              <span className="badge green" style={{ alignSelf: 'flex-start' }}>
+                                ✓ Tout au vert · {formatDateFr(readiness.fab.greenDate)}
+                              </span>
+                            )}
                             {(ch.commandes_fab || []).map((c) => (
                               <span key={c.id} className={`cmd-pill ${c.meta.tone}`}>
                                 <strong>{c.article}</strong> · {c.meta.fournisseur} · {c.meta.label}
@@ -391,6 +431,11 @@ export function ChantiersPage({
                         </td>
                         <td>
                           <div className="cmd-stack">
+                            {readiness.pose.allGreen && readiness.pose.greenDate && (
+                              <span className="badge green" style={{ alignSelf: 'flex-start' }}>
+                                ✓ Tout au vert · {formatDateFr(readiness.pose.greenDate)}
+                              </span>
+                            )}
                             {(ch.commandes_pose || []).map((c) => (
                               <span key={c.id} className={`cmd-pill ${c.meta.tone}`}>
                                 <strong>{c.article}</strong> · {c.meta.fournisseur} · {c.meta.label}
@@ -412,7 +457,8 @@ export function ChantiersPage({
                           {formatEuro(ch.montant_marche)}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -452,29 +498,85 @@ export function ChantiersPage({
         <div className="kanban-board">
           {config.etatsChantier.map((etat) => {
             const cols = chantiers.filter((c) => c.etat === etat);
+            const isOver = dragOverEtat === etat && draggingId !== null;
             return (
-              <div key={etat} className="kanban-col">
+              <div
+                key={etat}
+                className={`kanban-col ${isOver ? 'is-drag-over' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverEtat !== etat) setDragOverEtat(etat);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverEtat((cur) => (cur === etat ? null : cur));
+                  }
+                }}
+                onDrop={(e) => handleDropOnEtat(e, etat)}
+              >
                 <div className="kanban-col-head">
                   <span>{etat}</span>
                   <span className="nav-count">{cols.length}</span>
                 </div>
-                {cols.map((ch) => (
-                  <div key={ch.id} className="kanban-card" onClick={() => loadDetail(ch.id)}>
-                    <div className="flex-between">
-                      {ch.numero ? <span className="num-badge">{ch.numero}</span> : <span className="badge amber">Sans N°</span>}
-                      <span className="tabular text-sm text-muted">{formatEuro(ch.montant_marche)}</span>
-                    </div>
-                    <div style={{ fontWeight: 600 }}>{ch.designation}</div>
-                    <div className="flex-row text-sm text-muted" style={{ flexWrap: 'wrap' }}>
-                      {(ch.commandes_fab?.length || 0) > 0 && (
-                        <span className="badge">Fab: {ch.commandes_fab?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_fab?.length}</span>
-                      )}
-                      {(ch.commandes_pose?.length || 0) > 0 && (
-                        <span className="badge">Pose: {ch.commandes_pose?.filter((x) => x.statut_livraison === 'Reçu').length}/{ch.commandes_pose?.length}</span>
-                      )}
-                    </div>
+                {isOver && (
+                  <div className="kanban-drop-hint">
+                    Déposer ici pour passer en « {etat} »
                   </div>
-                ))}
+                )}
+                {cols.map((ch) => {
+                  const readiness = computeChantierReadiness(ch);
+                  return (
+                    <div
+                      key={ch.id}
+                      draggable
+                      className={`kanban-card ${draggingId === ch.id ? 'is-dragging' : ''}`}
+                      onDragStart={(e) => {
+                        justDraggedRef.current = true;
+                        setDraggingId(ch.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(ch.id));
+                      }}
+                      onDragEnd={() => {
+                        setDraggingId(null);
+                        setDragOverEtat(null);
+                        window.setTimeout(() => {
+                          justDraggedRef.current = false;
+                        }, 120);
+                      }}
+                      onClick={() => {
+                        if (!justDraggedRef.current) loadDetail(ch.id);
+                      }}
+                    >
+                      <div className="flex-between">
+                        <div className="flex-row" style={{ gap: 5 }}>
+                          <GripVertical size={14} className="kanban-grip" aria-hidden="true" />
+                          {ch.numero ? <span className="num-badge">{ch.numero}</span> : <span className="badge amber">Sans N°</span>}
+                        </div>
+                        <span className="tabular text-sm text-muted">{formatEuro(ch.montant_marche)}</span>
+                      </div>
+                      <div style={{ fontWeight: 600 }}>{ch.designation}</div>
+                      <div className="flex-row text-sm text-muted" style={{ flexWrap: 'wrap' }}>
+                        {readiness.fab.totalCount > 0 && (
+                          <span className={`badge ${readiness.fab.allGreen ? 'green' : ''}`}>
+                            Fab {readiness.fab.receivedCount}/{readiness.fab.totalCount}
+                            {readiness.fab.allGreen && readiness.fab.greenDate
+                              ? ` · ✓ ${formatDateFr(readiness.fab.greenDate).slice(0, 5)}`
+                              : ''}
+                          </span>
+                        )}
+                        {readiness.pose.totalCount > 0 && (
+                          <span className={`badge ${readiness.pose.allGreen ? 'green' : ''}`}>
+                            Pose {readiness.pose.receivedCount}/{readiness.pose.totalCount}
+                            {readiness.pose.allGreen && readiness.pose.greenDate
+                              ? ` · ✓ ${formatDateFr(readiness.pose.greenDate).slice(0, 5)}`
+                              : ''}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             );
           })}

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   Archive,
   Building2,
+  CalendarCheck2,
+  CalendarClock,
   CalendarDays,
   CheckSquare,
   FileText,
@@ -22,6 +24,8 @@ export type NavTab =
   | 'chantiers'
   | 'archives'
   | 'commandes'
+  | 'commandes-a-dater'
+  | 'chronologie'
   | 'planning'
   | 'taches'
   | 'dessins'
@@ -41,6 +45,7 @@ interface LayoutProps {
     chantiers: number;
     archives: number;
     commandesAttente: number;
+    commandesSansDate: number;
     tachesOuvertes: number;
     deptActifs: number;
   };
@@ -156,6 +161,29 @@ export function Layout({
                 Commandes
               </span>
               <span className="nav-count">{counts.commandesAttente}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'commandes-a-dater' ? 'active' : ''}`}
+              onClick={() => select('commandes-a-dater')}
+            >
+              <span className="nav-item-left">
+                <CalendarClock size={16} />
+                Dates à déterminer
+              </span>
+              <span className={`nav-count ${counts.commandesSansDate > 0 ? 'amber' : ''}`}>
+                {counts.commandesSansDate}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item ${activeTab === 'chronologie' ? 'active' : ''}`}
+              onClick={() => select('chronologie')}
+            >
+              <span className="nav-item-left">
+                <CalendarCheck2 size={16} />
+                Chronologie &amp; Statuts
+              </span>
             </button>
             <button
               type="button"

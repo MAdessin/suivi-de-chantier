@@ -275,7 +275,7 @@ export function DashboardPage({
                           type="button"
                           className="nav-item"
                           style={{ border: '1px solid var(--line)' }}
-                          onClick={() => onNavigate('commandes', cmd.id)}
+                          onClick={() => onNavigate('commandes-a-dater', cmd.id)}
                         >
                           <span className="nav-item-left">
                             <Package size={14} />
