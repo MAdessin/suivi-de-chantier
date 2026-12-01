@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Plus,
   Search,
   Wrench,
   X,
@@ -37,6 +38,7 @@ interface LayoutProps {
   onSelectTab: (tab: NavTab) => void;
   onOpenSearch: () => void;
   onOpenNewBon: () => void;
+  onOpenNewTache: () => void;
   onSignOut: () => void;
   userEmail: string;
   counts: {
@@ -54,6 +56,7 @@ export function Layout({
   onSelectTab,
   onOpenSearch,
   onOpenNewBon,
+  onOpenNewTache,
   onSignOut,
   userEmail,
   counts,
@@ -82,32 +85,47 @@ export function Layout({
             <div className="brand">
               MODERN<span className="alu-tag">ALU</span>
             </div>
-            <div className="brand-sub">Gestion de chantiers</div>
+            <div className="brand-sub">SUIVI CHANTIER · BUREAU &amp; TERRAIN</div>
           </div>
           {mobileOpen && (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-dark btn-sm"
               onClick={() => setMobileOpen(false)}
               aria-label="Fermer le menu"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           )}
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ whiteSpace: 'nowrap' }}
-          onClick={() => {
-            setMobileOpen(false);
-            onOpenNewBon();
-          }}
-        >
-          <FileText size={16} />
-          + Bon de commande
-        </button>
+        <div className="sidebar-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ whiteSpace: 'nowrap' }}
+            onClick={() => {
+              setMobileOpen(false);
+              onOpenNewBon();
+            }}
+          >
+            <FileText size={16} />
+            + Bon de commande
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-rail-secondary"
+            style={{ whiteSpace: 'nowrap' }}
+            onClick={() => {
+              setMobileOpen(false);
+              onOpenNewTache();
+            }}
+          >
+            <Plus size={15} />
+            Tâche terrain rapide
+          </button>
+        </div>
 
         <button
           type="button"
@@ -126,7 +144,7 @@ export function Layout({
 
         <nav aria-label="Navigation principale">
           <div className="nav-group">
-            <div className="nav-group-title">Opérationnel</div>
+            <div className="nav-group-title">Pôle A · Opérationnel</div>
             <button
               type="button"
               className={`nav-item ${activeTab === 'cockpit' ? 'active' : ''}`}
@@ -224,7 +242,7 @@ export function Layout({
           </div>
 
           <div className="nav-group" style={{ marginTop: 14 }}>
-            <div className="nav-group-title">Département (BPU)</div>
+            <div className="nav-group-title">Pôle B · Département (BPU)</div>
             <button
               type="button"
               className={`nav-item ${activeTab === 'dept-chantiers' ? 'active' : ''}`}
@@ -263,42 +281,96 @@ export function Layout({
           <div className="truncate-inline" style={{ maxWidth: '100%' }} title={userEmail}>
             {userEmail}
           </div>
-          <button type="button" className="btn btn-sm" onClick={onSignOut}>
+          <button type="button" className="btn btn-rail-secondary btn-sm" onClick={onSignOut}>
             <LogOut size={13} /> Déconnexion
           </button>
         </div>
       </aside>
 
       <div className="main-area">
-        <div className="topbar-mobile">
+        <header className="topbar-mobile">
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-dark btn-sm"
             onClick={() => setMobileOpen(true)}
             aria-label="Ouvrir le menu"
           >
             <Menu size={16} />
             Menu
           </button>
-          <div className="brand" style={{ fontSize: 17 }}>
+          <div className="brand" style={{ fontSize: 19 }}>
             MODERN<span className="alu-tag">ALU</span>
           </div>
           <div className="flex-row" style={{ gap: 6 }}>
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-dark btn-sm"
               onClick={onOpenSearch}
               aria-label="Rechercher"
             >
               <Search size={15} />
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenNewBon}>
-              + Bon
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onOpenNewTache}
+            >
+              <Plus size={14} /> Tâche
             </button>
           </div>
-        </div>
+        </header>
 
         <main className="page-container">{children}</main>
+
+        <nav className="mobile-bottom-nav" aria-label="Navigation rapide terrain">
+          <button
+            type="button"
+            className={`mobile-dock-btn ${activeTab === 'cockpit' ? 'active' : ''}`}
+            onClick={() => select('cockpit')}
+          >
+            <LayoutDashboard size={17} />
+            <span>Cockpit</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-dock-btn ${activeTab === 'chantiers' ? 'active' : ''}`}
+            onClick={() => select('chantiers')}
+          >
+            <HardHat size={17} />
+            <span>Chantiers</span>
+            {counts.chantiers > 0 && <span className="mobile-dock-count">{counts.chantiers}</span>}
+          </button>
+          <button
+            type="button"
+            className={`mobile-dock-btn ${activeTab === 'commandes' ? 'active' : ''}`}
+            onClick={() => select('commandes')}
+          >
+            <Package size={17} />
+            <span>Cmdes</span>
+            {counts.commandesAttente > 0 && (
+              <span className="mobile-dock-count">{counts.commandesAttente}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={`mobile-dock-btn ${activeTab === 'planning' ? 'active' : ''}`}
+            onClick={() => select('planning')}
+          >
+            <CalendarDays size={17} />
+            <span>Planning</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-dock-btn ${activeTab === 'taches' ? 'active' : ''}`}
+            onClick={() => select('taches')}
+          >
+            <CheckSquare size={17} />
+            <span>Tâches</span>
+            {counts.tachesOuvertes > 0 && (
+              <span className="mobile-dock-count">{counts.tachesOuvertes}</span>
+            )}
+          </button>
+        </nav>
       </div>
     </div>
   );

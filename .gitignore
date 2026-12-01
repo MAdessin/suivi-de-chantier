@@ -8,3 +8,9 @@ supabase/.temp/
 *.db
 *.db-*
 *.log
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/review/
+.impeccable/reference/

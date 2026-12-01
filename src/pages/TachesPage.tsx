@@ -103,7 +103,7 @@ export function TachesPage({
       </div>
 
       {/* Ajout rapide */}
-      <form className="filters-bar" onSubmit={handleAdd}>
+      <form className="filters-bar quick-add-bar" onSubmit={handleAdd}>
         <input
           className="input search-input"
           placeholder="Ajouter une tâche rapide…"
@@ -186,7 +186,7 @@ export function TachesPage({
                     taches.map((t) => (
                       <tr
                         key={t.id}
-                        className="clickable"
+                        className={`clickable ${t.en_retard ? 'is-conflict' : ''}`}
                         style={{ opacity: t.statut === 'Terminé' ? 0.6 : 1 }}
                         onClick={() => setSelectedTaskId(t.id)}
                       >
@@ -196,6 +196,7 @@ export function TachesPage({
                             className="btn btn-ghost btn-sm"
                             onClick={() => updateStatus(t.id, t.statut === 'Terminé' ? 'À commencer' : 'Terminé')}
                             title="Basculer terminé"
+                            aria-label={t.statut === 'Terminé' ? `Rouvrir la tâche « ${t.titre} »` : `Marquer la tâche « ${t.titre} » comme terminée`}
                           >
                             <CheckCircle2 size={16} />
                           </button>
@@ -256,7 +257,19 @@ export function TachesPage({
               <div className="panel"><div className="empty-state">Aucune tâche active.</div></div>
             ) : (
               taches.map((t) => (
-                <div key={t.id} className="panel mobile-card" onClick={() => setSelectedTaskId(t.id)}>
+                <div
+                  key={t.id}
+                  role="button"
+                  tabIndex={0}
+                  className={`panel mobile-card ${t.en_retard ? 'is-conflict' : ''}`}
+                  onClick={() => setSelectedTaskId(t.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedTaskId(t.id);
+                    }
+                  }}
+                >
                   <div className="flex-between">
                     <div className="flex-row" style={{ flexWrap: 'wrap' }}>
                       {t.chantier_numero && <span className="num-badge">{t.chantier_numero}</span>}
@@ -274,13 +287,19 @@ export function TachesPage({
                   <div className="flex-between" onClick={(e) => e.stopPropagation()}>
                     <select
                       className="select"
-                      style={{ maxWidth: 165, minHeight: 34 }}
+                      style={{ maxWidth: 165, minHeight: 40 }}
                       value={t.statut}
+                      aria-label={`Statut de la tâche « ${t.titre} »`}
                       onChange={(e) => updateStatus(t.id, e.target.value)}
                     >
                       {config.statutsTache.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    <button type="button" className="btn btn-sm" onClick={() => updateStatus(t.id, t.statut === 'Terminé' ? 'À commencer' : 'Terminé')}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ minHeight: 40 }}
+                      onClick={() => updateStatus(t.id, t.statut === 'Terminé' ? 'À commencer' : 'Terminé')}
+                    >
                       <CheckCircle2 size={14} /> {t.statut === 'Terminé' ? 'Rouvrir' : 'Terminer'}
                     </button>
                   </div>
@@ -300,7 +319,11 @@ export function TachesPage({
                   <span className="nav-count">{cols.length}</span>
                 </div>
                 {cols.map((t) => (
-                  <div key={t.id} className="kanban-card" onClick={() => setSelectedTaskId(t.id)}>
+                  <div
+                    key={t.id}
+                    className={`kanban-card ${t.en_retard ? 'is-conflict' : ''}`}
+                    onClick={() => setSelectedTaskId(t.id)}
+                  >
                     <div className="flex-between">
                       <div className="flex-row" style={{ gap: 4 }}>
                         {t.type ? <span className="badge">{t.type}</span> : null}

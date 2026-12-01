@@ -50,6 +50,12 @@ export function AuthGate({ children }: AuthGateProps) {
     return (
       <div className="auth-screen">
         <div className="auth-card">
+          <div className="auth-card-head">
+            <div className="brand">
+              MODERN<span className="alu-tag">ALU</span>
+            </div>
+            <span className="auth-meta">ACCÈS PRIVÉ</span>
+          </div>
           <div className="empty-state">Connexion à l’espace Modern’Alu…</div>
         </div>
       </div>
@@ -60,22 +66,23 @@ export function AuthGate({ children }: AuthGateProps) {
     return (
       <div className="auth-screen">
         <form className="auth-card" onSubmit={handleLogin}>
-          <div style={{ marginBottom: 18 }}>
-            <div className="brand" style={{ fontSize: 22 }}>
-              MODERN<span className="alu-tag">ALU</span>
+          <div className="auth-card-head">
+            <div>
+              <div className="brand">
+                MODERN<span className="alu-tag">ALU</span>
+              </div>
+              <div className="auth-sub">Suivi de chantier · Bureau &amp; Terrain</div>
             </div>
-            <div className="text-muted text-sm" style={{ marginTop: 4 }}>
-              Suivi de chantier · Accès privé
-            </div>
+            <span className="auth-meta">ACCÈS PRIVÉ</span>
           </div>
 
-          {error && (
-            <div className="badge red" style={{ width: '100%', padding: '8px 10px', borderRadius: 6, marginBottom: 12, whiteSpace: 'normal' }}>
-              {error}
-            </div>
-          )}
+          <div className="auth-card-body">
+            {error && (
+              <div className="auth-error is-conflict" role="alert">
+                {error}
+              </div>
+            )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <label className="field">
               <span className="field-label">Adresse e-mail professionnelle</span>
               <input

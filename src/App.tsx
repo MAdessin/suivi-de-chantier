@@ -9,6 +9,7 @@ import { AuthGate } from './components/AuthGate';
 import { BonDeCommandeModal } from './components/BonDeCommandeModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { Layout, type NavTab } from './components/Layout';
+import { QuickTacheModal } from './components/QuickTacheModal';
 import { ToastProvider } from './components/ToastProvider';
 import { supabase } from './lib/supabase';
 import { BoiteAOutilsPage } from './pages/BoiteAOutilsPage';
@@ -53,6 +54,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
   const config = useMemo(() => getAppConfig(), []);
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [quickTacheOpen, setQuickTacheOpen] = useState(false);
   const [chantiers, setChantiers] = useState<Chantier[]>([]);
   const [chantierEtatFilter, setChantierEtatFilter] = useState('Tous');
   const [selectedChantierId, setSelectedChantierId] = useState<number | null>(null);
@@ -114,6 +116,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
       }}
       onOpenSearch={() => setSearchOpen(true)}
       onOpenNewBon={() => setBonModal({ open: true, chantierId: null, editing: null })}
+      onOpenNewTache={() => setQuickTacheOpen(true)}
       onSignOut={() => supabase.auth.signOut()}
       userEmail={userEmail}
       counts={counts}
@@ -133,6 +136,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
                 navigate('/chantiers');
               }}
               onEditBon={(cmd) => setBonModal({ open: true, chantierId: cmd.chantier_id, editing: cmd })}
+              onOpenNewTache={() => setQuickTacheOpen(true)}
               onRefreshCounts={loadGlobal}
             />
           }
@@ -255,6 +259,17 @@ function AppShell({ userEmail }: { userEmail: string }) {
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onNavigate={handleNavigate}
+      />
+
+      <QuickTacheModal
+        open={quickTacheOpen}
+        onClose={() => setQuickTacheOpen(false)}
+        config={config}
+        chantiers={chantiers}
+        onCreated={() => {
+          setRefreshTick((t) => t + 1);
+          loadGlobal();
+        }}
       />
 
       <BonDeCommandeModal

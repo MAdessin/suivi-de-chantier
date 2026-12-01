@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T07:33:00Z",
+  "title": "Design System: Modern’Alu — Suivi de Chantier",
+  "extensions": {
+    "colorMeta": {
+      "z0": {
+        "role": "neutral",
+        "displayName": "Encre Absolue (Zone 0)",
+        "canonical": "#0f1010",
+        "tonalRamp": ["#0f1010", "#1b1c1e", "#3b3d40", "#545651", "#6c6e67", "#93958d", "#cfd0c9", "#f3f3ef"]
+      },
+      "z1": {
+        "role": "neutral",
+        "displayName": "Anthracite Atelier (Zone 1 / --ink)",
+        "canonical": "#1b1c1e",
+        "tonalRamp": ["#0f1010", "#1b1c1e", "#27292c", "#3b3d40", "#545651", "#93958d", "#cfd0c9", "#ffffff"]
+      },
+      "z2": {
+        "role": "neutral",
+        "displayName": "Ardoise Rail (Zone 2)",
+        "canonical": "#27292c",
+        "tonalRamp": ["#0f1010", "#1b1c1e", "#27292c", "#3b3d40", "#545651", "#93958d", "#cfd0c9", "#ffffff"]
+      },
+      "z3": {
+        "role": "neutral",
+        "displayName": "Acier Sombre (Zone 3)",
+        "canonical": "#3b3d40",
+        "tonalRamp": ["#0f1010", "#1b1c1e", "#27292c", "#3b3d40", "#6c6e67", "#b4b5ad", "#e7e7e2", "#ffffff"]
+      },
+      "z4": {
+        "role": "neutral",
+        "displayName": "Gris Graphite (Zone 4 / --muted)",
+        "canonical": "#545651",
+        "tonalRamp": ["#0f1010", "#27292c", "#3b3d40", "#545651", "#6c6e67", "#93958d", "#cfd0c9", "#f3f3ef"]
+      },
+      "z5": {
+        "role": "neutral",
+        "displayName": "Gris Neutre (Zone 5)",
+        "canonical": "#6c6e67",
+        "tonalRamp": ["#0f1010", "#27292c", "#545651", "#6c6e67", "#93958d", "#b4b5ad", "#e7e7e2", "#ffffff"]
+      },
+      "z6": {
+        "role": "neutral",
+        "displayName": "Gris Ciment (Zone 6)",
+        "canonical": "#93958d",
+        "tonalRamp": ["#0f1010", "#27292c", "#545651", "#6c6e67", "#93958d", "#b4b5ad", "#e7e7e2", "#ffffff"]
+      },
+      "z7": {
+        "role": "neutral",
+        "displayName": "Gris Aluminium (Zone 7 / --line-strong)",
+        "canonical": "#b4b5ad",
+        "tonalRamp": ["#1b1c1e", "#3b3d40", "#545651", "#93958d", "#b4b5ad", "#cfd0c9", "#e7e7e2", "#ffffff"]
+      },
+      "z8": {
+        "role": "neutral",
+        "displayName": "Gris Clair (Zone 8 / --line)",
+        "canonical": "#cfd0c9",
+        "tonalRamp": ["#1b1c1e", "#3b3d40", "#6c6e67", "#93958d", "#b4b5ad", "#cfd0c9", "#f3f3ef", "#ffffff"]
+      },
+      "z9": {
+        "role": "neutral",
+        "displayName": "Fond Minéral (Zone 9 / --bg)",
+        "canonical": "#e7e7e2",
+        "tonalRamp": ["#1b1c1e", "#3b3d40", "#6c6e67", "#93958d", "#b4b5ad", "#cfd0c9", "#e7e7e2", "#ffffff"]
+      },
+      "z10": {
+        "role": "neutral",
+        "displayName": "Papier Technique (Zone 10 / --surface-alt)",
+        "canonical": "#f3f3ef",
+        "tonalRamp": ["#1b1c1e", "#3b3d40", "#6c6e67", "#93958d", "#cfd0c9", "#e7e7e2", "#f3f3ef", "#ffffff"]
+      },
+      "z11": {
+        "role": "neutral",
+        "displayName": "Blanc Pur (Zone 11 / --surface)",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#1b1c1e", "#3b3d40", "#6c6e67", "#93958d", "#cfd0c9", "#e7e7e2", "#f3f3ef", "#ffffff"]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Blanc Survol",
+        "canonical": "#f7f7f2",
+        "tonalRamp": ["#1b1c1e", "#545651", "#93958d", "#b4b5ad", "#cfd0c9", "#e7e7e2", "#f7f7f2", "#ffffff"]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Jaune-Citron Modern’Alu",
+        "canonical": "#e6eb00",
+        "tonalRamp": ["#141508", "#353706", "#646804", "#989d02", "#c4c900", "#e6eb00", "#f4f682", "#fafbe0"]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Jaune-Citron Survol",
+        "canonical": "#d7dc00",
+        "tonalRamp": ["#141508", "#353706", "#646804", "#989d02", "#c4c900", "#d7dc00", "#f4f682", "#fafbe0"]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Jaune-Citron Pâle",
+        "canonical": "#fafbe0",
+        "tonalRamp": ["#141508", "#353706", "#646804", "#989d02", "#c4c900", "#e6eb00", "#f5f7be", "#fafbe0"]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Encre sur Jaune-Citron",
+        "canonical": "#141508",
+        "tonalRamp": ["#141508", "#2d2f0c", "#4e510b", "#787c08", "#a9ae04", "#e6eb00", "#f5f7be", "#fafbe0"]
+      },
+      "tone-green-bg": {
+        "role": "semantic",
+        "displayName": "Vert Validation (Fond)",
+        "canonical": "#e6f4ea",
+        "tonalRamp": ["#0c2f1a", "#14532d", "#1e7a44", "#3b9b61", "#63b381", "#86bf9a", "#bde3c9", "#e6f4ea"]
+      },
+      "tone-green-fg": {
+        "role": "semantic",
+        "displayName": "Vert Validation (Texte)",
+        "canonical": "#14532d",
+        "tonalRamp": ["#0c2f1a", "#14532d", "#1e7a44", "#3b9b61", "#63b381", "#86bf9a", "#bde3c9", "#e6f4ea"]
+      },
+      "tone-green-border": {
+        "role": "semantic",
+        "displayName": "Vert Validation (Bordure)",
+        "canonical": "#86bf9a",
+        "tonalRamp": ["#0c2f1a", "#14532d", "#1e7a44", "#3b9b61", "#63b381", "#86bf9a", "#bde3c9", "#e6f4ea"]
+      },
+      "tone-red-bg": {
+        "role": "semantic",
+        "displayName": "Rouge Alerte / Retard (Fond)",
+        "canonical": "#fce8e6",
+        "tonalRamp": ["#4c0e0b", "#8c1d18", "#b32a23", "#c9534d", "#d9938f", "#ebb9b6", "#f5d3cf", "#fce8e6"]
+      },
+      "tone-red-fg": {
+        "role": "semantic",
+        "displayName": "Rouge Alerte / Retard (Texte)",
+        "canonical": "#8c1d18",
+        "tonalRamp": ["#4c0e0b", "#8c1d18", "#b32a23", "#c9534d", "#d9938f", "#ebb9b6", "#f5d3cf", "#fce8e6"]
+      },
+      "tone-red-border": {
+        "role": "semantic",
+        "displayName": "Rouge Alerte / Retard (Bordure)",
+        "canonical": "#d9938f",
+        "tonalRamp": ["#4c0e0b", "#8c1d18", "#b32a23", "#c9534d", "#d9938f", "#ebb9b6", "#f5d3cf", "#fce8e6"]
+      },
+      "tone-amber-bg": {
+        "role": "semantic",
+        "displayName": "Ambre Vigilance (Fond)",
+        "canonical": "#fef4d6",
+        "tonalRamp": ["#3d2600", "#6e4700", "#966408", "#b88422", "#d6b25e", "#e8cf8e", "#f5e3b5", "#fef4d6"]
+      },
+      "tone-amber-fg": {
+        "role": "semantic",
+        "displayName": "Ambre Vigilance (Texte)",
+        "canonical": "#6e4700",
+        "tonalRamp": ["#3d2600", "#6e4700", "#966408", "#b88422", "#d6b25e", "#e8cf8e", "#f5e3b5", "#fef4d6"]
+      },
+      "tone-amber-border": {
+        "role": "semantic",
+        "displayName": "Ambre Vigilance (Bordure)",
+        "canonical": "#d6b25e",
+        "tonalRamp": ["#3d2600", "#6e4700", "#966408", "#b88422", "#d6b25e", "#e8cf8e", "#f5e3b5", "#fef4d6"]
+      },
+      "tone-blue-bg": {
+        "role": "semantic",
+        "displayName": "Bleu Information / Pose (Fond)",
+        "canonical": "#e6effa",
+        "tonalRamp": ["#0d2442", "#184276", "#275ea0", "#497eb9", "#749fd0", "#99bce2", "#c3d8f0", "#e6effa"]
+      },
+      "tone-blue-fg": {
+        "role": "semantic",
+        "displayName": "Bleu Information / Pose (Texte)",
+        "canonical": "#184276",
+        "tonalRamp": ["#0d2442", "#184276", "#275ea0", "#497eb9", "#749fd0", "#99bce2", "#c3d8f0", "#e6effa"]
+      },
+      "tone-blue-border": {
+        "role": "semantic",
+        "displayName": "Bleu Information / Pose (Bordure)",
+        "canonical": "#99bce2",
+        "tonalRamp": ["#0d2442", "#184276", "#275ea0", "#497eb9", "#749fd0", "#99bce2", "#c3d8f0", "#e6effa"]
+      },
+      "tone-purple-bg": {
+        "role": "semantic",
+        "displayName": "Violet Fabrication (Fond)",
+        "canonical": "#efeafa",
+        "tonalRamp": ["#29174b", "#4a2d82", "#6746a6", "#8366bc", "#9f87cf", "#bcaae3", "#d8ccf0", "#efeafa"]
+      },
+      "tone-purple-fg": {
+        "role": "semantic",
+        "displayName": "Violet Fabrication (Texte)",
+        "canonical": "#4a2d82",
+        "tonalRamp": ["#29174b", "#4a2d82", "#6746a6", "#8366bc", "#9f87cf", "#bcaae3", "#d8ccf0", "#efeafa"]
+      },
+      "tone-purple-border": {
+        "role": "semantic",
+        "displayName": "Violet Fabrication (Bordure)",
+        "canonical": "#bcaae3",
+        "tonalRamp": ["#29174b", "#4a2d82", "#6746a6", "#8366bc", "#9f87cf", "#bcaae3", "#d8ccf0", "#efeafa"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display — Barlow Condensed 700",
+        "purpose": "Titres de page (.page-header h1, 29px desktop / 24px mobile) et marque MODERN ALU (23px / 19px)."
+      },
+      "headline": {
+        "displayName": "Headline — Barlow Condensed 700",
+        "purpose": "En-têtes de panneaux (.panel-head h2, 16.5px), titres de modales (18px) et colonnes Kanban (14px)."
+      },
+      "title": {
+        "displayName": "Title — Public Sans 700",
+        "purpose": "Titres éditables en tête de tiroir (.drawer-title-input, 16.5px)."
+      },
+      "body": {
+        "displayName": "Body — Public Sans 400–600",
+        "purpose": "Corps de texte (13.5px), lignes de tableaux (13px), boutons et champs sur zones claires."
+      },
+      "label": {
+        "displayName": "Label — Barlow Condensed 700 Uppercase",
+        "purpose": "Étiquettes de champs (12.5px), en-têtes de tableaux (12px), libellés KPI (13px) et dock mobile (11.5px)."
+      },
+      "mono": {
+        "displayName": "Mono — JetBrains Mono 500–600",
+        "purpose": "Chiffres KPI (22px), codes d’étape (10px), numéros de chantier (11.5px), badges (11px) et montants tabulaires."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 0 rgba(15, 16, 16, 0.08)",
+        "purpose": "Micro-arête appliquée au survol d’une carte Kanban (.kanban-card:hover)."
+      },
+      {
+        "name": "shadow-sheet",
+        "value": "-14px 0 32px rgba(15, 16, 16, 0.18)",
+        "purpose": "Ombre directionnelle gauche des tiroirs superposés (.drawer-panel)."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 18px 42px rgba(15, 16, 16, 0.24)",
+        "purpose": "Élévation des notifications (.toast-item) et du rail latéral mobile ouvert (.sidebar.mobile-open)."
+      },
+      {
+        "name": "modal-auth-ledge",
+        "value": "0 2px 0 rgba(15, 16, 16, 0.16)",
+        "purpose": "Assise inférieure de 2px définie localement sur .modal-box et .auth-card."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-sheet",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Courbe d’accélération standard pour l’entrée des tiroirs (0.22s) et les transitions d’état (0.14s)."
+      }
+    ],
+    "breakpoints": [
+      { "name": "lg", "value": "1200px" },
+      { "name": "md", "value": "1050px" },
+      { "name": "sm", "value": "768px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale haute visibilité avec marqueur jaune-citron Modern’Alu (#e6eb00) sur encre sombre (#141508).",
+      "html": "<button type=\"button\" class=\"ds-btn ds-btn-primary\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Tâche terrain</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; min-height: 36px; border-radius: var(--radius-sm, 3px); border: 1px solid var(--z1, #1b1c1e); font-family: var(--font-sans); font-size: 13px; cursor: pointer; transition: background-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-primary { background: var(--accent, #e6eb00); color: var(--accent-ink, #141508); font-weight: 700; } .ds-btn-primary:hover { background: var(--accent-hover, #d7dc00); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--z1, #1b1c1e); outline-offset: 2px; box-shadow: 0 0 0 4px var(--accent, #e6eb00); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Action secondaire sur fond blanc pur (#ffffff) avec filet 1px anthracite (--z1).",
+      "html": "<button type=\"button\" class=\"ds-btn ds-btn-secondary\">Tout voir</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; min-height: 36px; border-radius: var(--radius-sm, 3px); border: 1px solid var(--z1, #1b1c1e); font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-secondary { background: var(--z11, #ffffff); color: var(--z1, #1b1c1e); } .ds-btn-secondary:hover { background: var(--z10, #f3f3ef); } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--z1, #1b1c1e); outline-offset: 2px; box-shadow: 0 0 0 4px var(--accent, #e6eb00); }"
+    },
+    {
+      "name": "Dark Rail Button",
+      "kind": "button",
+      "refersTo": "button-dark",
+      "description": "Bouton secondaire logé dans le rail latéral sombre (--z1) ou la barre haute mobile.",
+      "html": "<button type=\"button\" class=\"ds-btn-rail\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Tâche terrain rapide</button>",
+      "css": ".ds-btn-rail { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; padding: 7px 13px; min-height: 36px; border-radius: var(--radius-sm, 3px); border: 1px solid var(--z4, #545651); background: var(--z2, #27292c); color: var(--z11, #ffffff); font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)), border-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-rail:hover { background: var(--z3, #3b3d40); border-color: var(--accent, #e6eb00); } .ds-btn-rail:active { transform: translateY(1px); } .ds-btn-rail:focus-visible { outline: 2px solid var(--z1, #1b1c1e); outline-offset: 2px; box-shadow: 0 0 0 4px var(--accent, #e6eb00); }"
+    },
+    {
+      "name": "Form Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Champ de formulaire avec étiquette Barlow Condensed majuscule et double anneau de focus jaune-citron.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Intitulé de la tâche *</span><input class=\"ds-input\" type=\"text\" placeholder=\"Ex. Relevé seuil PMR, contrôle vitrage…\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; } .ds-field-label { font-family: var(--font-display); font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #545651); } .ds-input { width: 100%; padding: 7px 10px; min-height: 36px; border: 1px solid var(--line-strong, #b4b5ad); border-radius: var(--radius-sm, 3px); background: var(--z11, #ffffff); color: var(--ink, #1b1c1e); font-family: var(--font-sans); font-size: 13.5px; transition: border-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-input::placeholder { color: var(--z4, #545651); opacity: 1; } .ds-input:focus { border-color: var(--z1, #1b1c1e); } .ds-input:focus-visible { outline: 2px solid var(--z1, #1b1c1e); outline-offset: 2px; box-shadow: 0 0 0 4px var(--accent, #e6eb00); }"
+    },
+    {
+      "name": "Tactile Chip",
+      "kind": "chip",
+      "refersTo": "chip-default",
+      "description": "Puce de sélection rapide terrain (QuickTacheModal) passant en fond anthracite (--z1) et texte jaune-citron (--accent) à l’état actif.",
+      "html": "<div class=\"ds-chip-group\"><button type=\"button\" class=\"ds-chip-btn ds-chip-active\">Prises de côte</button><button type=\"button\" class=\"ds-chip-btn\">Devis</button><button type=\"button\" class=\"ds-chip-btn\">SAV</button></div>",
+      "css": ".ds-chip-group { display: flex; flex-wrap: wrap; gap: 6px; } .ds-chip-btn { padding: 6px 11px; min-height: 36px; border: 1px solid var(--line-strong, #b4b5ad); border-radius: var(--radius-xs, 2px); background: var(--z11, #ffffff); color: var(--ink, #1b1c1e); font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; cursor: pointer; } .ds-chip-btn:hover { background: var(--z10, #f3f3ef); border-color: var(--z1, #1b1c1e); } .ds-chip-btn.ds-chip-active { background: var(--z1, #1b1c1e); color: var(--accent, #e6eb00); border-color: var(--z1, #1b1c1e); font-weight: 700; } .ds-chip-btn:focus-visible { outline: 2px solid var(--z1, #1b1c1e); outline-offset: 2px; box-shadow: 0 0 0 4px var(--accent, #e6eb00); }"
+    },
+    {
+      "name": "Zone Panel & Hold Row",
+      "kind": "card",
+      "refersTo": "panel-card",
+      "description": "Panneau structurant à en-tête --z10 et lignes séparées par 1px, avec hachures 45° (--hatch-load) cantonnées aux 7px–8px gauches pour les éléments à compléter.",
+      "html": "<section class=\"ds-panel\"><div class=\"ds-panel-head ds-panel-head-hold\"><h2>À compléter (2)</h2></div><div class=\"ds-sheet-row ds-is-hold\"><span class=\"ds-row-main\"><span class=\"ds-num-badge\">CH-204</span><span class=\"ds-row-title\">Menuiserie Villa Leman</span></span><span class=\"ds-badge-amber\">Montant manquant</span></div><div class=\"ds-sheet-row\"><span class=\"ds-row-main\"><span class=\"ds-num-badge\">CH-209</span><span class=\"ds-row-title\">Bâtiment Annemasse</span></span><span class=\"ds-badge-red\">Retard J-2</span></div></section>",
+      "css": ".ds-panel { background: var(--z11, #ffffff); border: 1px solid var(--line-strong, #b4b5ad); border-radius: var(--radius-md, 4px); overflow: hidden; font-family: var(--font-sans); } .ds-panel-head { padding: 10px 14px; border-bottom: 1px solid var(--line-strong, #b4b5ad); background: var(--z10, #f3f3ef); } .ds-panel-head-hold { background-image: linear-gradient(to right, transparent 0 8px, var(--z10, #f3f3ef) 8px), var(--hatch-load); padding-left: 16px; } .ds-panel-head h2 { margin: 0; font-family: var(--font-display); font-size: 16.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--z1, #1b1c1e); } .ds-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line, #cfd0c9); background: var(--z11, #ffffff); font-size: 13px; color: var(--ink, #1b1c1e); } .ds-sheet-row:last-child { border-bottom: 0; } .ds-sheet-row.ds-is-hold { background-image: linear-gradient(to right, transparent 0 7px, var(--z11, #ffffff) 7px), var(--hatch-load); padding-left: 16px; } .ds-row-main { display: inline-flex; align-items: center; gap: 8px; min-width: 0; } .ds-row-title { font-weight: 600; } .ds-num-badge { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; padding: 2px 6px; border-radius: var(--radius-xs, 2px); background: var(--z10, #f3f3ef); border: 1px solid var(--line-strong, #b4b5ad); color: var(--z1, #1b1c1e); } .ds-badge-amber { font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-xs, 2px); background: var(--tone-amber-bg, #fef4d6); color: var(--tone-amber-fg, #6e4700); border: 1px solid var(--tone-amber-border, #d6b25e); } .ds-badge-red { font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-xs, 2px); background: var(--tone-red-bg, #fce8e6); color: var(--tone-red-fg, #8c1d18); border: 1px solid var(--tone-red-border, #d9938f); }"
+    },
+    {
+      "name": "KPI Zone Strip",
+      "kind": "custom",
+      "refersTo": "kpi-strip",
+      "description": "Réglette horizontale continue sans interstice (gap: 0) affichant les étapes chantiers, la tuile focus sombre (--z1) et l’indicateur BPU (--accent-soft).",
+      "html": "<div class=\"ds-kpi-strip\"><button type=\"button\" class=\"ds-kpi-tile\"><span class=\"ds-kpi-code\">02</span><span class=\"ds-kpi-value\">6</span><span class=\"ds-kpi-label\">Commandes passées</span></button><button type=\"button\" class=\"ds-kpi-tile ds-is-focus\"><span class=\"ds-kpi-code\">03</span><span class=\"ds-kpi-value\">4</span><span class=\"ds-kpi-label\">Prêt à Fabriquer</span></button><button type=\"button\" class=\"ds-kpi-tile ds-is-dept\"><span class=\"ds-kpi-code\">BPU</span><span class=\"ds-kpi-value\">3</span><span class=\"ds-kpi-label\">Dépt en cours</span></button></div>",
+      "css": ".ds-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(126px, 1fr)); gap: 0; border: 1px solid var(--z1, #1b1c1e); border-radius: var(--radius-md, 4px); background: var(--z11, #ffffff); overflow: hidden; } .ds-kpi-tile { background: var(--z11, #ffffff); border: 0; border-right: 1px solid var(--line, #cfd0c9); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; text-align: left; cursor: pointer; transition: background-color 0.14s var(--ease-sheet, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-kpi-tile:last-child { border-right: none; } .ds-kpi-tile:hover { background: var(--z10, #f3f3ef); } .ds-kpi-tile.ds-is-focus { background: var(--z1, #1b1c1e); color: var(--z11, #ffffff); } .ds-kpi-tile.ds-is-focus:hover { background: var(--z2, #27292c); } .ds-kpi-tile.ds-is-dept { background: var(--accent-soft, #fafbe0); } .ds-kpi-tile.ds-is-dept:hover { background: #f5f7be; } .ds-kpi-code { font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted, #545651); } .ds-kpi-tile.ds-is-focus .ds-kpi-code { color: var(--accent, #e6eb00); } .ds-kpi-value { font-family: var(--font-mono); font-size: 22px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; } .ds-kpi-label { font-family: var(--font-display); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--z3, #3b3d40); } .ds-kpi-tile.ds-is-focus .ds-kpi-label { color: var(--z9, #e7e7e2); }"
+    },
+    {
+      "name": "Sidebar Rail",
+      "kind": "nav",
+      "refersTo": "sidebar-rail",
+      "description": "Rail de navigation sombre Zone 1 (236px) avec badge de marque jaune-citron, groupes d’entrée et compteurs tabulaires.",
+      "html": "<aside class=\"ds-sidebar\"><div class=\"ds-brand\">MODERN<span class=\"ds-alu-tag\">ALU</span></div><div class=\"ds-nav-group-title\">Pôle A · Opérationnel</div><button type=\"button\" class=\"ds-nav-item ds-active\"><span>Cockpit</span><span class=\"ds-nav-count\">4</span></button><button type=\"button\" class=\"ds-nav-item\"><span>Chantiers</span><span class=\"ds-nav-count\">18</span></button></aside>",
+      "css": ".ds-sidebar { width: 236px; background: var(--z1, #1b1c1e); color: var(--z10, #f3f3ef); border-right: 1px solid var(--z0, #0f1010); padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; font-family: var(--font-sans); } .ds-brand { font-family: var(--font-display); font-weight: 700; font-size: 23px; letter-spacing: 0.03em; line-height: 1; display: inline-flex; align-items: center; gap: 5px; color: var(--z11, #ffffff); text-transform: uppercase; padding-bottom: 10px; border-bottom: 1px solid var(--z3, #3b3d40); } .ds-alu-tag { background: var(--accent, #e6eb00); color: var(--accent-ink, #141508); padding: 1px 6px; border-radius: var(--radius-xs, 2px); } .ds-nav-group-title { font-family: var(--font-display); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--z7, #b4b5ad); padding: 6px 8px 4px; } .ds-nav-item { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 9px; border-radius: var(--radius-xs, 2px); border: 1px solid transparent; background: transparent; color: var(--z9, #e7e7e2); font-size: 13px; font-weight: 500; cursor: pointer; } .ds-nav-item:hover { background: var(--z2, #27292c); color: var(--z11, #ffffff); } .ds-nav-item.ds-active { background: var(--z2, #27292c); border-color: var(--accent, #e6eb00); color: var(--z11, #ffffff); font-weight: 700; } .ds-nav-count { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: var(--radius-xs, 2px); background: var(--z0, #0f1010); border: 1px solid var(--z3, #3b3d40); color: var(--z8, #cfd0c9); } .ds-nav-item.ds-active .ds-nav-count { background: var(--accent, #e6eb00); border-color: var(--accent, #e6eb00); color: var(--accent-ink, #141508); font-weight: 700; }"
+    },
+    {
+      "name": "Mobile Bottom Dock",
+      "kind": "nav",
+      "refersTo": "mobile-dock",
+      "description": "Barre de navigation basse segmentée persistante sous 1050px avec 5 accès directs terrain et marqueur supérieur jaune-citron.",
+      "html": "<nav class=\"ds-mobile-dock\"><button type=\"button\" class=\"ds-dock-btn ds-active\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"9\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\"/></svg><span>Cockpit</span></button><button type=\"button\" class=\"ds-dock-btn\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z\"/><path d=\"M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5\"/><path d=\"M4 15v-3a6 6 0 0 1 6-6h0\"/><path d=\"M14 6h0a6 6 0 0 1 6 6v3\"/></svg><span>Chantiers</span><span class=\"ds-dock-count\">18</span></button><button type=\"button\" class=\"ds-dock-btn\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"m9 11 3 3L22 4\"/><path d=\"M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11\"/></svg><span>Tâches</span><span class=\"ds-dock-count\">7</span></button></nav>",
+      "css": ".ds-mobile-dock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--z11, #ffffff); border-top: 2px solid var(--z1, #1b1c1e); } .ds-dock-btn { position: relative; border: 0; border-right: 1px solid var(--line, #cfd0c9); background: var(--z11, #ffffff); color: var(--z2, #27292c); min-height: 54px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-family: var(--font-display); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer; } .ds-dock-btn:last-child { border-right: 0; } .ds-dock-btn.ds-active { background: var(--z1, #1b1c1e); color: var(--z11, #ffffff); box-shadow: inset 0 3px 0 var(--accent, #e6eb00); } .ds-dock-btn.ds-active svg { color: var(--accent, #e6eb00); } .ds-dock-count { position: absolute; top: 4px; right: 6px; font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; line-height: 1; padding: 2px 4px; border-radius: var(--radius-xs, 2px); background: var(--z9, #e7e7e2); color: var(--z1, #1b1c1e); border: 1px solid var(--line-strong, #b4b5ad); } .ds-dock-btn.ds-active .ds-dock-count { background: var(--accent, #e6eb00); color: var(--accent-ink, #141508); border-color: var(--accent, #e6eb00); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La Feuille de Zone d’Atelier",
+    "overview": "Le système visuel de **Modern’Alu** transpose la rigueur d’un bordereau de fabrication et d’un plan de chantier dans une interface de pilotage web destinée aussi bien au poste bureautique qu’au smartphone en atelier ou en extérieur. L’architecture chromatique repose sur une rampe neutre calibrée de douze valeurs (`--z0` à `--z11`), des filets francs de `1px` et des rayons architecturaux serrés (`2px` à `4px`), afin d’offrir une lecture immédiate des chantiers, livraisons, retards et tâches sans bruit décoratif ni défilement superflu.\n\nIssu de la grammaire visuelle `operate-b-exposure-record-zone-sheets` et adapté à l’identité de **Modern’Alu**, le système réserve le jaune-citron identitaire (`#e6eb00` sur encre `#141508`) aux actions principales, à l’état actif de navigation et au marquage de l’enseigne (`MODERN ALU`). Les alertes de rétention (éléments à compléter) et les conflits/retards sont signalés géométriquement par des hachures techniques cantonnées à la marge gauche des lignes et en-têtes, garantissant une lisibilité intacte en plein soleil comme pour les utilisateurs daltoniens.",
+    "keyCharacteristics": [
+      "Rampe tonale neutre en 12 échelons (`--z0` `#0f1010` jusqu’à `--z11` `#ffffff`), organisant la hiérarchie entre rail sombre (`--z1`), fond de travail minéral (`--z9`), entêtes secondaires (`--z10`) et feuilles de données blanches (`--z11`).",
+      "Marqueur jaune-citron unique (`--accent` `#e6eb00`, encre `--accent-ink` `#141508`) utilisé avec parcimonie pour les déclencheurs d’action, les bordures actives et l’anneau de focus clavier.",
+      "Trois familles typographiques locales auto-hébergées : `Barlow Condensed` (titrage et étiquettes), `Public Sans` (corps de texte et contrôles), `JetBrains Mono` (codes, montants, dates et compteurs tabulaires).",
+      "Double langage de signalement hors texte : hachures à `45°` (`--hatch-load`) pour les fiches incomplètes et hachures croisées à `90°` (`--hatch-conflict`) pour les retards et erreurs.",
+      "Continuité bureau/terrain : grille à rail gauche fixe (`236px`) basculant sous `1050px` vers une barre haute sombre et un dock bas segmenté à 5 entrées persistantes."
+    ],
+    "rules": [
+      {
+        "name": "The Single-Marker Rule",
+        "body": "L’accent jaune-citron (`#e6eb00`) reste cantonné aux actions primaires, aux marqueurs d’état actif et à l’anneau de focus ; ne jamais l’employer comme fond de panneau courant ni comme couleur de texte sur fond clair.",
+        "section": "colors"
+      },
+      {
+        "name": "The Border-Only Hatch Rule",
+        "body": "Les motifs de hachures (`--hatch-load` à `-45deg` avec `rgba(27, 28, 30, 0.14)` et `--hatch-conflict` croisé `-45deg`/`45deg` avec `rgba(140, 29, 24, 0.24)`) sont masqués par un dégradé opaque après `7px` (ou `8px` sur `.panel-head-hold`) afin de ne jamais passer sous le texte.",
+        "section": "colors"
+      },
+      {
+        "name": "The Light-Zone Body Rule",
+        "body": "`Public Sans` porte le texte de lecture et les formulaires sur les zones claires (`--z9` à `--z11`), tandis que `Barlow Condensed` en capitales suivies structure toutes les en-têtes de section, étiquettes de champs et colonnes.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Mono Rule",
+        "body": "Tout numéro de chantier, montant en euros, date, code d’étape ou compteur utilise `JetBrains Mono` avec `font-variant-numeric: tabular-nums` et `white-space: nowrap` pour empêcher le décalage horizontal des colonnes.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Gap Strip Rule",
+        "body": "La rampe d’états `.kpi-strip` est un bloc unique encadré (`1px solid var(--z1)`) sans espacement entre tuiles (`gap: 0`), divisé uniquement par des filets `1px solid var(--line)` pour lire l’avancement comme une réglette graduée.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Les panneaux, tableaux, barres de filtres et tuiles KPI restent strictement dépourvus d’ombre portée au repos ; seule la superposition réelle (tiroir, modale, toast, menu mobile) projette une ombre.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Architectural Radius Ceiling",
+        "body": "Aucun composant de l’interface ne dépasse `4px` de rayon (`--radius-lg: 4px`) ; la distinction entre éléments imbriqués repose sur l’épaisseur des filets (`1px` interne vs `2px` sur les surfaces modales) et le changement de zone tonale.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do conserver la rampe neutre `--z0` à `--z11` pour structurer les plans (rail `--z1`, fond `--z9`, en-têtes `--z10`, panneaux `--z11`) sans introduire de gris bleutés ou de fonds marketing génériques.",
+      "Do réserver `--accent` (`#e6eb00`) avec `--accent-ink` (`#141508`) aux actions principales, aux marqueurs d’état actif et à l’anneau de focus `:focus-visible`.",
+      "Do cantonner `--hatch-load` et `--hatch-conflict` à la bande marginale gauche de `7px`–`8px` via le masquage par dégradé opaque, afin que le texte reste sur fond uni (`--z11`, `--z10` ou `--tone-red-bg`).",
+      "Do appliquer `.tabular` (`JetBrains Mono`, `font-variant-numeric: tabular-nums`) sur tous les montants, cotes, dates, numéros de chantier et compteurs.",
+      "Do maintenir des cibles tactiles d’au moins `40px` (`54px` pour le dock mobile) et la bascule `.desktop-table` → `.mobile-cards` sous `768px`."
+    ],
+    "donts": [
+      "Don't placer de texte blanc ou gris clair sur `--accent` (`#e6eb00`) ; utiliser exclusivement `--accent-ink` (`#141508`).",
+      "Don't utiliser de rayons supérieurs à `4px` (`--radius-lg: 4px`) sur les cartes, boutons, puces ou champs.",
+      "Don't ajouter d’ombres portées décoratives aux panneaux, lignes de tableaux ou tuiles KPI au repos (`The Flat-By-Default Rule`).",
+      "Don't poser un motif de hachures directement derrière un libellé ou une valeur chiffrée.",
+      "Don't supprimer la barre d’accès terrain basse (`.mobile-bottom-nav`) ni l’action rapide `+ Tâche` sous `1050px`."
+    ]
+  }
+}

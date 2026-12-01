@@ -1,41 +1,92 @@
 :root {
-  --bg: #f5f6f2;
-  --surface: #ffffff;
-  --surface-alt: #f0f2e9;
-  --surface-hover: #f8f9f5;
-  --ink: #252821;
-  --muted: #5e6558;
-  --line: #d8dbd2;
-  --line-strong: #b9bfb0;
-  --accent: #e8ec00;
-  --accent-hover: #dce000;
-  --accent-border: #b3b700;
-  --accent-ink: #202400;
-  --focus: #687600;
+  /* Rampe tonale 11 zones neutres */
+  --z0: #0f1010;
+  --z1: #1b1c1e;
+  --z2: #27292c;
+  --z3: #3b3d40;
+  --z4: #545651;
+  --z5: #6c6e67;
+  --z6: #93958d;
+  --z7: #b4b5ad;
+  --z8: #cfd0c9;
+  --z9: #e7e7e2;
+  --z10: #f3f3ef;
+  --z11: #ffffff;
 
-  --tone-green-bg: #e7f3ea;
-  --tone-green-fg: #1d5c32;
-  --tone-green-border: #b8dfc3;
+  /* Surfaces et textes */
+  --bg: var(--z9);
+  --surface: var(--z11);
+  --surface-alt: var(--z10);
+  --surface-hover: #f7f7f2;
+  --ink: var(--z1);
+  --muted: var(--z4);
+  --line: var(--z8);
+  --line-strong: var(--z7);
+  --line-ink: var(--z1);
 
-  --tone-red-bg: #fbeaea;
-  --tone-red-fg: #8c2620;
-  --tone-red-border: #efc2bf;
+  /* Marqueur identitaire Modern'Alu */
+  --accent: #e6eb00;
+  --accent-hover: #d7dc00;
+  --accent-soft: #fafbe0;
+  --accent-border: #1b1c1e;
+  --accent-ink: #141508;
+  --focus: #1b1c1e;
 
-  --tone-amber-bg: #fbf3dc;
-  --tone-amber-fg: #755008;
-  --tone-amber-border: #ebd498;
+  /* États sémantiques haute lisibilité */
+  --tone-green-bg: #e6f4ea;
+  --tone-green-fg: #14532d;
+  --tone-green-border: #86bf9a;
 
-  --tone-blue-bg: #e8f0fa;
-  --tone-blue-fg: #1e4b84;
-  --tone-blue-border: #bfd4ee;
+  --tone-red-bg: #fce8e6;
+  --tone-red-fg: #8c1d18;
+  --tone-red-border: #d9938f;
 
-  --tone-purple-bg: #f0ebf9;
-  --tone-purple-fg: #513388;
-  --tone-purple-border: #d5c6ef;
+  --tone-amber-bg: #fef4d6;
+  --tone-amber-fg: #6e4700;
+  --tone-amber-border: #d6b25e;
 
-  --radius-sm: 5px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --shadow-sm: 0 2px 8px rgba(37, 40, 33, 0.06);
-  --shadow-lg: 0 14px 36px rgba(37, 40, 33, 0.16);
+  --tone-blue-bg: #e6effa;
+  --tone-blue-fg: #184276;
+  --tone-blue-border: #99bce2;
+
+  --tone-purple-bg: #efeafa;
+  --tone-purple-fg: #4a2d82;
+  --tone-purple-border: #bcaae3;
+
+  /* Motifs de hachures (bordures et indicateurs hors texte) */
+  --hatch-load: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    rgba(27, 28, 30, 0.14) 4px 5px
+  );
+  --hatch-conflict: repeating-linear-gradient(
+      -45deg,
+      transparent 0 4px,
+      rgba(140, 29, 24, 0.24) 4px 5px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0 4px,
+      rgba(140, 29, 24, 0.24) 4px 5px
+    );
+  --hatch-accent: repeating-linear-gradient(
+    -45deg,
+    #e6eb00 0 4px,
+    #d5da00 4px 6px
+  );
+
+  /* Typographie */
+  --font-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-sans: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Géométrie et masse physique */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --shadow-sm: 0 1px 0 rgba(15, 16, 16, 0.08);
+  --shadow-sheet: -14px 0 32px rgba(15, 16, 16, 0.18);
+  --shadow-lg: 0 18px 42px rgba(15, 16, 16, 0.24);
+  --ease-sheet: cubic-bezier(0.22, 1, 0.36, 1);
 }
