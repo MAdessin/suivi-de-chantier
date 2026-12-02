@@ -1,0 +1,30 @@
+{
+  "id": "/suivi-de-chantier/",
+  "name": "Suivi de chantier",
+  "short_name": "Suivi chantier",
+  "start_url": "/suivi-de-chantier/#/",
+  "scope": "/suivi-de-chantier/",
+  "display": "standalone",
+  "theme_color": "#1b1c1e",
+  "background_color": "#1b1c1e",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
