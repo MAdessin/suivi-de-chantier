@@ -8,7 +8,7 @@ import {
   updateBatiment,
   updateCommune,
 } from '../api/client';
-import { getMarcheCodeFromNom } from '../lib/domain';
+import { formatPhoneFr, getMarcheCodeFromNom, phoneHref } from '../lib/domain';
 import { ContactFormModal } from './ContactFormModal';
 import { SearchableCombobox } from './SearchableCombobox';
 import { useToast } from './ToastProvider';
@@ -367,7 +367,7 @@ export function BatimentDetailDrawer({
                 getKey={(ent) => ent.id}
                 getLabel={(ent) => ent.nom_complet}
                 getSearchText={(ent) =>
-                  `${ent.nom_complet} ${ent.fonction} ${ent.telephone} ${ent.email}`
+                  `${ent.nom_complet} ${ent.fonction} ${formatPhoneFr(ent.telephone)} ${(ent.telephone || '').replace(/\s+/g, '')} ${ent.email}`
                 }
                 placeholder="Rattacher un contact existant (taper nom, fonction, tél)…"
                 emptyText="Aucun autre contact à rattacher."
@@ -384,7 +384,7 @@ export function BatimentDetailDrawer({
                     </div>
                     {(ent.telephone || ent.email) && (
                       <div className="combobox-option-sub">
-                        {[ent.telephone, ent.email].filter(Boolean).join(' · ')}
+                        {[formatPhoneFr(ent.telephone), ent.email].filter(Boolean).join(' · ')}
                       </div>
                     )}
                   </div>
@@ -407,8 +407,8 @@ export function BatimentDetailDrawer({
                       </div>
                       <div className="flex-row text-sm" style={{ flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
                         {ent.telephone && (
-                          <a href={`tel:${ent.telephone}`} className="flex-row" style={{ gap: 4 }}>
-                            <Phone size={12} /> <span className="tabular">{ent.telephone}</span>
+                          <a href={phoneHref(ent.telephone)} className="phone-link">
+                            <Phone size={12} /> <span className="tabular">{formatPhoneFr(ent.telephone)}</span>
                           </a>
                         )}
                         {ent.email && (

@@ -4,7 +4,7 @@ import { listBatiments, listCommunes, listEntites, listMarches } from '../api/cl
 import { BatimentDetailDrawer } from '../components/BatimentDetailDrawer';
 import { BatimentFormModal } from '../components/BatimentFormModal';
 import { ContactFormModal } from '../components/ContactFormModal';
-import { getMarcheCodeFromNom, matchesSearchTokens } from '../lib/domain';
+import { formatPhoneFr, getMarcheCodeFromNom, matchesSearchTokens, phoneHref } from '../lib/domain';
 import type { Batiment, Commune, Entite, Marche } from '../types';
 
 export function DeptReferentielPage() {
@@ -83,7 +83,7 @@ export function DeptReferentielPage() {
 
       if (batQuery.trim()) {
         const contactsStr = (b.entites || [])
-          .map((e) => `${e.nom_complet} ${e.fonction} ${e.telephone}`)
+          .map((e) => `${e.nom_complet} ${e.fonction} ${formatPhoneFr(e.telephone)} ${e.telephone}`)
           .join(' ');
         const haystack = `${b.nom} ${b.adresse} ${b.code_postal || ''} ${b.commune_nom || ''} ${b.marche_nom || ''} ${contactsStr}`;
         if (!matchesSearchTokens(haystack, batQuery)) return false;
@@ -121,7 +121,8 @@ export function DeptReferentielPage() {
       }
       if (entQuery.trim()) {
         const batsStr = batList.map((b) => b.nom).join(' ');
-        const haystack = `${e.nom_complet} ${e.prenom} ${e.nom} ${e.fonction} ${e.telephone} ${e.email} ${batsStr}`;
+        const phoneCompact = (e.telephone || '').replace(/\s+/g, '');
+        const haystack = `${e.nom_complet} ${e.prenom} ${e.nom} ${e.fonction} ${formatPhoneFr(e.telephone)} ${phoneCompact} ${e.email} ${batsStr}`;
         if (!matchesSearchTokens(haystack, entQuery)) return false;
       }
       return true;
@@ -291,7 +292,7 @@ export function DeptReferentielPage() {
                                   <span
                                     key={e.id}
                                     className="badge"
-                                    title={[e.fonction, e.telephone, e.email].filter(Boolean).join(' · ')}
+                                    title={[e.fonction, formatPhoneFr(e.telephone), e.email].filter(Boolean).join(' · ')}
                                   >
                                     {e.nom_complet}
                                   </span>
@@ -422,14 +423,14 @@ export function DeptReferentielPage() {
                       >
                         <td style={{ fontWeight: 600 }}>{e.nom_complet}</td>
                         <td>{e.fonction ? <span className="badge">{e.fonction}</span> : '—'}</td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {e.telephone ? (
                             <a
-                              href={`tel:${e.telephone}`}
-                              className="flex-row text-sm"
+                              href={phoneHref(e.telephone)}
+                              className="phone-link text-sm"
                               onClick={(ev) => ev.stopPropagation()}
                             >
-                              <Phone size={13} /> <span className="tabular">{e.telephone}</span>
+                              <Phone size={13} /> <span className="tabular">{formatPhoneFr(e.telephone)}</span>
                             </a>
                           ) : '—'}
                         </td>
@@ -486,11 +487,12 @@ export function DeptReferentielPage() {
                   <div className="flex-row" style={{ flexWrap: 'wrap', gap: 8 }}>
                     {e.telephone && (
                       <a
-                        href={`tel:${e.telephone}`}
+                        href={phoneHref(e.telephone)}
                         className="btn btn-sm"
+                        style={{ whiteSpace: 'nowrap' }}
                         onClick={(ev) => ev.stopPropagation()}
                       >
-                        <Phone size={12} /> {e.telephone}
+                        <Phone size={12} /> <span className="tabular">{formatPhoneFr(e.telephone)}</span>
                       </a>
                     )}
                     {e.email && (

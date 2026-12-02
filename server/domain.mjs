@@ -65,12 +65,13 @@ export const EQUIPE = [
 ];
 
 export const TYPES_TACHE = [
+  'Bureau',
+  'Fabrication',
+  'Pose',
   'Devis',
   'Prises de côte',
   'Plans',
   'Commande',
-  'Fabrication',
-  'Pose',
 ];
 
 export const STATUTS_TACHE = [

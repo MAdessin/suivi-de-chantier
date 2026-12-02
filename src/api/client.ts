@@ -6,6 +6,7 @@ import {
   DESTINATIONS_COMMANDE,
   EQUIPE,
   ETATS_CHANTIER,
+  formatPhoneFr,
   FOURNISSEURS,
   isCommandeLivree,
   normalizeCommandeMode,
@@ -1540,7 +1541,7 @@ export async function createEntite(input: {
         prenom,
         nom,
         fonction: (input.fonction || '').trim(),
-        telephone: (input.telephone || '').trim(),
+        telephone: formatPhoneFr(input.telephone),
         email: (input.email || '').trim(),
       })
       .select('id')
@@ -1582,7 +1583,7 @@ export async function updateEntite(
   if (patch.prenom !== undefined) payload.prenom = patch.prenom.trim();
   if (patch.nom !== undefined) payload.nom = patch.nom.trim();
   if (patch.fonction !== undefined) payload.fonction = patch.fonction.trim();
-  if (patch.telephone !== undefined) payload.telephone = patch.telephone.trim();
+  if (patch.telephone !== undefined) payload.telephone = formatPhoneFr(patch.telephone);
   if (patch.email !== undefined) payload.email = patch.email.trim();
   if (patch.prenom !== undefined || patch.nom !== undefined) {
     let p = payload.prenom;

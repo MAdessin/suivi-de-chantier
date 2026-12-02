@@ -284,6 +284,34 @@ export function isDevisTextLine(ligne: {
   );
 }
 
+export function getDevisLineCustomNote(ligne: {
+  nom?: string | null;
+  bpu_designation?: string | null;
+}): string {
+  const nom = String(ligne.nom || '');
+  const official = String(ligne.bpu_designation || '').trim();
+  if (official && nom.trim() === official) return '';
+  return nom;
+}
+
+export function formatPhoneFr(raw: string | null | undefined): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  let compact = trimmed.replace(/[\s.\-()/]+/g, '');
+  if (/^(?:\+33|0033)\d{9}$/.test(compact)) {
+    compact = '0' + compact.replace(/^(?:\+33|0033)/, '');
+  }
+  if (/^\d{4,}$/.test(compact)) {
+    return compact.replace(/(\d{2})(?=\d)/g, '$1 ').trim();
+  }
+  return trimmed;
+}
+
+export function phoneHref(raw: string | null | undefined): string {
+  const formatted = formatPhoneFr(raw);
+  return `tel:${formatted.replace(/\s+/g, '')}`;
+}
+
 export function computeWeekLabel(dateIso: string | null | undefined): string {
   if (!dateIso) return 'Sans date';
   const d = new Date(`${dateIso.slice(0, 10)}T00:00:00Z`);

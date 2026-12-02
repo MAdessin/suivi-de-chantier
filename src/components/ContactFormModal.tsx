@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, Trash2, X } from 'lucide-react';
 import { createEntite, deleteEntite, syncEntiteBatiments, updateEntite } from '../api/client';
+import { formatPhoneFr } from '../lib/domain';
 import { SearchableCombobox } from './SearchableCombobox';
 import { useToast } from './ToastProvider';
 import type { Batiment, Entite } from '../types';
@@ -43,7 +44,7 @@ export function ContactFormModal({
       setPrenom(initialEntite.prenom || '');
       setNom(initialEntite.nom || initialEntite.nom_complet || '');
       setFonction(initialEntite.fonction || '');
-      setTelephone(initialEntite.telephone || '');
+      setTelephone(formatPhoneFr(initialEntite.telephone));
       setEmail(initialEntite.email || '');
       setSelectedBatimentIds((initialEntite.batiments || []).map((b) => b.id));
     } else {
@@ -219,7 +220,8 @@ export function ContactFormModal({
                 className="input tabular"
                 value={telephone}
                 onChange={(e) => setTelephone(e.target.value)}
-                placeholder="06 …"
+                onBlur={() => setTelephone((v) => formatPhoneFr(v))}
+                placeholder="06 12 34 56 78"
               />
             </label>
             <label className="field">

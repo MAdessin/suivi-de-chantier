@@ -2329,6 +2329,114 @@ button:disabled {
   background: var(--z10);
   border-top: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line-strong);
+  vertical-align: top;
+}
+
+.devis-text-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.devis-text-badge {
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.devis-text-actions {
+  padding-top: 2px;
+}
+
+.devis-text-create {
+  min-height: 64px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.devis-text-input {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  line-height: 1.45;
+  font-weight: 600;
+  resize: vertical;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.devis-bpu-num-btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 3px 6px;
+  min-height: 30px;
+  font-weight: 400;
+}
+
+.devis-bpu-desc-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+}
+
+.devis-bpu-official {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.38;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+
+.devis-bpu-note-input {
+  min-height: 26px;
+  padding: 2px 7px;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line);
+}
+
+.devis-bpu-note-input:focus,
+.devis-bpu-note-input:not(:placeholder-shown) {
+  color: var(--ink);
+  background: var(--z11);
+  border-style: solid;
+  border-color: var(--line-strong);
+}
+
+.devis-num-input {
+  min-height: 30px;
+  padding: 4px 8px;
+  text-align: right;
+  font-weight: 600;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.devis-num-input::-webkit-outer-spin-button,
+.devis-num-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.devis-qty-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.devis-qty-input {
+  width: 76px;
+  min-width: 76px;
+}
+
+.devis-qty-unit {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .devis-preview-bar {
@@ -2389,4 +2497,12 @@ button:disabled {
 
 .chip-removable button:hover {
   color: var(--tone-red-fg);
+}
+
+.phone-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }

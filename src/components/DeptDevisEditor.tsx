@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -8,6 +8,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Printer,
   RefreshCw,
   Trash2,
   UserPlus,
@@ -18,6 +19,7 @@ import {
   convertDeptToChantier,
   deleteDeptChantier,
   deleteDeptLigne,
+  downloadBcAssets,
   formatEuro,
   getDeptChantier,
   listBpu,
@@ -27,10 +29,14 @@ import {
 } from '../api/client';
 import {
   computeDevisLigne,
+  formatPhoneFr,
+  getDevisLineCustomNote,
   getMarcheCodeFromNom,
   isDevisTextLine,
   normalizeSearchText,
+  phoneHref,
 } from '../lib/domain';
+import { printDeptDevis } from '../lib/printDeptDevis';
 import { BatimentFormModal } from './BatimentFormModal';
 import { ContactFormModal } from './ContactFormModal';
 import { SearchableCombobox } from './SearchableCombobox';
@@ -78,6 +84,49 @@ function scoreBpuArticle(article: BpuArticle, rawQuery: string): number {
   return score;
 }
 
+type AutoGrowTextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
+};
+
+function resizeTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = 'auto';
+  const borderOffset = el.offsetHeight - el.clientHeight;
+  el.style.height = `${el.scrollHeight + borderOffset}px`;
+}
+
+function AutoGrowTextarea({ textareaRef, onInput, ...rest }: AutoGrowTextareaProps) {
+  const localRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const setRef = (el: HTMLTextAreaElement | null) => {
+    localRef.current = el;
+    if (textareaRef) {
+      textareaRef.current = el;
+    }
+  };
+
+  useLayoutEffect(() => {
+    resizeTextarea(localRef.current);
+  }, [rest.value, rest.defaultValue]);
+
+  useEffect(() => {
+    const onResize = () => resizeTextarea(localRef.current);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  return (
+    <textarea
+      {...rest}
+      ref={setRef}
+      onInput={(e) => {
+        resizeTextarea(e.currentTarget);
+        onInput?.(e);
+      }}
+    />
+  );
+}
+
 export function DeptDevisEditor({
   chantierId,
   config,
@@ -104,6 +153,7 @@ export function DeptDevisEditor({
     coefficient: '',
   });
   const [editingBpuLineId, setEditingBpuLineId] = useState<number | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   const [batModal, setBatModal] = useState<{ open: boolean; initialNom: string }>({
     open: false,
@@ -115,7 +165,7 @@ export function DeptDevisEditor({
   }>({ open: false, editing: null });
 
   const bpuInputRef = useRef<HTMLInputElement | null>(null);
-  const textInputRef = useRef<HTMLInputElement | null>(null);
+  const textInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const loadDossier = async () => {
     const dc = await getDeptChantier(chantierId);
@@ -239,7 +289,7 @@ export function DeptDevisEditor({
         return;
       }
       const updated = await addDeptLigne(dossier.id, {
-        nom: newLine.nom.trim() || selectedBpu.designation,
+        nom: newLine.nom.trim(),
         bpu_id: selectedBpu.id,
         quantite: Number(newLine.quantite) || 0,
         tarif_pour_coef: Number(newLine.tarif_pour_coef) || 0,
@@ -309,6 +359,16 @@ export function DeptDevisEditor({
     notify(`Chantier créé (#${chantier.id})`);
   };
 
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      const assets = await downloadBcAssets().catch(() => null);
+      printDeptDevis(dossier, assets?.logo || null);
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   const hasOverrideDiff =
     (dossier.vente_ma_override !== null && Math.abs(dossier.vente_ma_override - dossier.totaux.calcule_ma) > 0.05) ||
     (dossier.vente_roguet_override !== null && Math.abs(dossier.vente_roguet_override - dossier.totaux.calcule_roguet) > 0.05);
@@ -348,6 +408,9 @@ export function DeptDevisEditor({
             )}
           </div>
           <div className="flex-row">
+            <button type="button" className="btn btn-sm" onClick={handlePrint} disabled={printing}>
+              <Printer size={14} /> {printing ? 'Préparation…' : 'Imprimer A4'}
+            </button>
             {dossier.chantier_id ? (
               <button
                 type="button"
@@ -525,8 +588,8 @@ export function DeptDevisEditor({
                       </div>
                       <div className="flex-row text-sm" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {ent.telephone && (
-                          <a href={`tel:${ent.telephone}`} className="btn btn-sm" style={{ textDecoration: 'none' }}>
-                            <Phone size={12} /> {ent.telephone}
+                          <a href={phoneHref(ent.telephone)} className="btn btn-sm" style={{ textDecoration: 'none', whiteSpace: 'nowrap' }}>
+                            <Phone size={12} /> <span className="tabular">{formatPhoneFr(ent.telephone)}</span>
                           </a>
                         )}
                         {ent.email && (
@@ -615,13 +678,20 @@ export function DeptDevisEditor({
             {lineMode === 'texte' && (
               <div className="flex-row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                 <label className="field" style={{ flex: 1, minWidth: 260 }}>
-                  <span className="field-label">Ligne de texte / titre de section / note (sans prix)</span>
-                  <input
-                    ref={textInputRef}
-                    className="input"
-                    placeholder="Ex. CLASSE 108, VIE SCOLAIRE, Remplacement de 2 vitrages…"
+                  <span className="field-label">Texte / paragraphe / titre de section (sans prix)</span>
+                  <AutoGrowTextarea
+                    textareaRef={textInputRef}
+                    className="textarea devis-text-create"
+                    rows={2}
+                    placeholder="Ex. CLASSE 108 — Remplacement de 2 vitrages… (Entrée : retour à la ligne · Ctrl+Entrée : ajouter)"
                     value={newLine.nom}
                     onChange={(e) => setNewLine({ ...newLine, nom: e.target.value })}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && newLine.nom.trim()) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
                   />
                 </label>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={!newLine.nom.trim()}>
@@ -688,10 +758,10 @@ export function DeptDevisEditor({
                   </label>
 
                   <label className="field">
-                    <span className="field-label">Libellé / précision</span>
+                    <span className="field-label">Précision / libellé (optionnel)</span>
                     <input
                       className="input"
-                      placeholder={selectedBpu ? selectedBpu.designation.slice(0, 55) : 'Repère, dimension, commentaire…'}
+                      placeholder="Repère, dimension, précision… (optionnel)"
                       value={newLine.nom}
                       onChange={(e) => setNewLine({ ...newLine, nom: e.target.value })}
                     />
@@ -810,11 +880,11 @@ export function DeptDevisEditor({
                 <thead>
                   <tr>
                     <th style={{ width: 52 }}>Ordre</th>
-                    <th>Ligne / Désignation</th>
-                    <th>Article BPU</th>
-                    <th style={{ width: 96 }}>Qté</th>
-                    <th style={{ width: 95 }}>Tarif Coef</th>
-                    <th style={{ width: 75 }}>Coef</th>
+                    <th style={{ width: 150 }}>N° BPU</th>
+                    <th>Article BPU / Désignation</th>
+                    <th style={{ width: 122 }}>Qté</th>
+                    <th style={{ width: 100 }}>Tarif Coef</th>
+                    <th style={{ width: 78 }}>Coef</th>
                     <th style={{ textAlign: 'right' }}>Total MA</th>
                     <th style={{ textAlign: 'right' }}>Total Roguet</th>
                     <th style={{ width: 38 }}></th>
@@ -834,7 +904,7 @@ export function DeptDevisEditor({
                         return (
                           <tr key={l.id} className="devis-text-row">
                             <td>
-                              <div className="flex-row" style={{ gap: 2 }}>
+                              <div className="flex-row devis-text-actions" style={{ gap: 2 }}>
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm"
@@ -858,21 +928,29 @@ export function DeptDevisEditor({
                               </div>
                             </td>
                             <td colSpan={7}>
-                              <div className="flex-row" style={{ gap: 8 }}>
-                                <span className="badge">TEXTE</span>
-                                <input
-                                  className="input"
-                                  style={{ minHeight: 30, padding: '3px 8px', fontWeight: 700 }}
+                              <div className="devis-text-cell">
+                                <span className="badge devis-text-badge">TEXTE</span>
+                                <AutoGrowTextarea
+                                  className="textarea devis-text-input"
+                                  rows={1}
                                   defaultValue={l.nom}
                                   key={`lnom-${l.id}-${l.nom}`}
+                                  onKeyDown={(e) => {
+                                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                      e.preventDefault();
+                                      e.currentTarget.blur();
+                                    }
+                                  }}
                                   onBlur={(e) => e.target.value !== l.nom && updateLine(l.id, { nom: e.target.value })}
                                 />
                               </div>
                             </td>
                             <td>
-                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => deleteLine(l.id)} aria-label="Supprimer la ligne">
-                                <Trash2 size={14} />
-                              </button>
+                              <div className="devis-text-actions">
+                                <button type="button" className="btn btn-ghost btn-sm" onClick={() => deleteLine(l.id)} aria-label="Supprimer la ligne">
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -904,19 +982,10 @@ export function DeptDevisEditor({
                               </button>
                             </div>
                           </td>
-                          <td>
-                            <input
-                              className="input"
-                              style={{ minHeight: 30, padding: '3px 6px', fontWeight: 500 }}
-                              defaultValue={l.nom}
-                              key={`lnom-${l.id}-${l.nom}`}
-                              onBlur={(e) => e.target.value !== l.nom && updateLine(l.id, { nom: e.target.value })}
-                            />
-                          </td>
-                          <td className="text-sm" style={{ minWidth: 210 }}>
+                          <td className="text-sm" style={{ width: 150 }}>
                             {isEditingBpu ? (
                               <div className="flex-row" style={{ gap: 4 }}>
-                                <div style={{ flex: 1, minWidth: 180 }}>
+                                <div style={{ flex: 1, minWidth: 110 }}>
                                   <SearchableCombobox<BpuArticle>
                                     compact
                                     autoFocus
@@ -925,12 +994,20 @@ export function DeptDevisEditor({
                                     onChange={(b) => {
                                       setEditingBpuLineId(null);
                                       if (b) {
+                                        const wasPreviousOfficial =
+                                          Boolean(l.bpu_designation) &&
+                                          l.nom.trim() === l.bpu_designation!.trim();
                                         updateLine(l.id, {
                                           bpu_id: b.id,
-                                          nom: l.nom || b.designation,
+                                          ...(wasPreviousOfficial ? { nom: '' } : {}),
                                         });
                                       } else if (l.bpu_id) {
-                                        updateLine(l.id, { bpu_id: null });
+                                        updateLine(l.id, {
+                                          bpu_id: null,
+                                          ...(!l.nom.trim() && l.bpu_designation
+                                            ? { nom: l.bpu_designation }
+                                            : {}),
+                                        });
                                       }
                                     }}
                                     getKey={(b) => b.id}
@@ -953,52 +1030,70 @@ export function DeptDevisEditor({
                             ) : (
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-sm"
-                                style={{
-                                  width: '100%',
-                                  justifyContent: 'flex-start',
-                                  textAlign: 'left',
-                                  padding: '3px 6px',
-                                  minHeight: 30,
-                                  fontWeight: 400,
-                                }}
+                                className="btn btn-ghost btn-sm devis-bpu-num-btn"
                                 onClick={() => setEditingBpuLineId(l.id)}
                                 title="Cliquer pour changer l'article BPU"
                               >
                                 {l.numero_bpu ? (
-                                  <div style={{ minWidth: 0 }}>
-                                    <span className="num-badge">{l.numero_bpu}</span>
-                                    <div className="text-muted text-sm" style={{ maxWidth: 230, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {l.bpu_designation}
-                                    </div>
-                                  </div>
+                                  <span className="num-badge">{l.numero_bpu}</span>
                                 ) : (
-                                  <span className="text-muted">Hors-BPU (cliquer pour lier BPU)</span>
+                                  <span className="text-muted text-sm">Hors-BPU</span>
                                 )}
                               </button>
                             )}
                           </td>
                           <td>
-                            <div className="flex-row" style={{ gap: 4 }}>
+                            {l.bpu_id ? (
+                              (() => {
+                                const customNote = getDevisLineCustomNote(l);
+                                return (
+                                  <div className="devis-bpu-desc-cell">
+                                    <div className="devis-bpu-official">{l.bpu_designation || 'Article BPU'}</div>
+                                    <input
+                                      className="input devis-bpu-note-input"
+                                      placeholder="Précision / libellé (optionnel)…"
+                                      defaultValue={customNote}
+                                      key={`lnom-${l.id}-${l.nom}-${l.bpu_id}`}
+                                      onBlur={(e) => {
+                                        if (e.target.value !== customNote) {
+                                          updateLine(l.id, { nom: e.target.value });
+                                        }
+                                      }}
+                                    />
+                                  </div>
+                                );
+                              })()
+                            ) : (
                               <input
-                                className="input tabular"
+                                className="input"
+                                style={{ minHeight: 30, padding: '3px 6px', fontWeight: 500 }}
+                                defaultValue={l.nom}
+                                key={`lnom-${l.id}-${l.nom}`}
+                                onBlur={(e) => e.target.value !== l.nom && updateLine(l.id, { nom: e.target.value })}
+                              />
+                            )}
+                          </td>
+                          <td>
+                            <div className="devis-qty-cell">
+                              <input
+                                className="input tabular devis-num-input devis-qty-input"
                                 type="number"
                                 step="0.01"
-                                style={{ minHeight: 30, padding: '3px 6px' }}
+                                inputMode="decimal"
                                 defaultValue={l.quantite}
                                 key={`lqu-${l.id}-${l.quantite}`}
                                 onBlur={(e) => Number(e.target.value) !== l.quantite && updateLine(l.id, { quantite: Number(e.target.value) })}
                               />
-                              {l.bpu_unite && <span className="text-muted text-sm">{l.bpu_unite}</span>}
+                              {l.bpu_unite && <span className="text-muted text-sm devis-qty-unit">{l.bpu_unite}</span>}
                             </div>
                           </td>
                           <td>
                             {showCoefInputs ? (
                               <input
-                                className="input tabular"
+                                className="input tabular devis-num-input"
                                 type="number"
                                 step="0.01"
-                                style={{ minHeight: 30, padding: '3px 6px' }}
+                                inputMode="decimal"
                                 defaultValue={l.tarif_pour_coef || ''}
                                 key={`ltc-${l.id}-${l.tarif_pour_coef}`}
                                 onBlur={(e) => (Number(e.target.value) || 0) !== l.tarif_pour_coef && updateLine(l.id, { tarif_pour_coef: Number(e.target.value) || 0 })}
@@ -1010,10 +1105,10 @@ export function DeptDevisEditor({
                           <td>
                             {showCoefInputs ? (
                               <input
-                                className="input tabular"
+                                className="input tabular devis-num-input"
                                 type="number"
                                 step="0.01"
-                                style={{ minHeight: 30, padding: '3px 6px' }}
+                                inputMode="decimal"
                                 defaultValue={l.coefficient || ''}
                                 key={`lcf-${l.id}-${l.coefficient}`}
                                 onBlur={(e) => (Number(e.target.value) || 0) !== l.coefficient && updateLine(l.id, { coefficient: Number(e.target.value) || 0 })}
