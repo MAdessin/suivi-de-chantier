@@ -169,6 +169,18 @@ export interface BpuArticle {
   tarif_roguet: number;
 }
 
+export interface Marche {
+  id: number;
+  nom: string;
+}
+
+export interface Commune {
+  id: number;
+  nom: string;
+  marche_id: number | null;
+  marche_nom: string;
+}
+
 export interface Entite {
   id: number;
   nom_complet: string;

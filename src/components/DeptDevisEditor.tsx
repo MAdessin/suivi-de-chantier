@@ -1,5 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, HardHat, Mail, Phone, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  HardHat,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  RefreshCw,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import {
   addDeptLigne,
   convertDeptToChantier,
@@ -8,35 +21,81 @@ import {
   formatEuro,
   getDeptChantier,
   listBpu,
+  reorderDeptLignes,
   updateDeptChantier,
   updateDeptLigne,
 } from '../api/client';
+import {
+  computeDevisLigne,
+  getMarcheCodeFromNom,
+  isDevisTextLine,
+  normalizeSearchText,
+} from '../lib/domain';
+import { BatimentFormModal } from './BatimentFormModal';
+import { ContactFormModal } from './ContactFormModal';
+import { SearchableCombobox } from './SearchableCombobox';
 import { useToast } from './ToastProvider';
-import type { AppConfig, Batiment, BpuArticle, Chantier, DeptChantier } from '../types';
+import type {
+  AppConfig,
+  Batiment,
+  BpuArticle,
+  Chantier,
+  Commune,
+  DeptChantier,
+  Entite,
+  Marche,
+} from '../types';
 
 interface DeptDevisEditorProps {
   chantierId: number;
   config: AppConfig;
   batiments: Batiment[];
+  communes: Commune[];
+  marches: Marche[];
   chantiers: Chantier[];
   onClose: () => void;
   onNavigateChantier: (chantierId: number) => void;
+  onBatimentSaved: (batiment: Batiment) => void;
+  onCommunesChanged: (communes: Commune[]) => void;
   onUpdated: () => void;
+}
+
+type NewLineMode = 'bpu' | 'texte' | 'hors_bpu';
+
+function scoreBpuArticle(article: BpuArticle, rawQuery: string): number {
+  const q = normalizeSearchText(rawQuery);
+  if (!q) return 0;
+  const num = normalizeSearchText(article.numero_bpu);
+  const type = normalizeSearchText(article.type);
+  const des = normalizeSearchText(article.designation);
+  let score = 0;
+  if (num === q) score += 200;
+  else if (num.startsWith(q)) score += 140;
+  else if (num.includes(q)) score += 100;
+  if (type.startsWith(q)) score += 50;
+  else if (type.includes(q)) score += 30;
+  if (des.startsWith(q)) score += 20;
+  return score;
 }
 
 export function DeptDevisEditor({
   chantierId,
   config,
   batiments,
+  communes,
+  marches,
   chantiers,
   onClose,
   onNavigateChantier,
+  onBatimentSaved,
+  onCommunesChanged,
   onUpdated,
 }: DeptDevisEditorProps) {
   const { notify } = useToast();
   const [dossier, setDossier] = useState<DeptChantier | null>(null);
   const [bpuList, setBpuList] = useState<BpuArticle[]>([]);
-  const [bpuSearch, setBpuSearch] = useState('');
+  const [manualMarcheFallback, setManualMarcheFallback] = useState<'Tous' | 'BC' | 'D'>('Tous');
+  const [lineMode, setLineMode] = useState<NewLineMode>('bpu');
   const [newLine, setNewLine] = useState({
     nom: '',
     bpu_id: '',
@@ -44,43 +103,90 @@ export function DeptDevisEditor({
     tarif_pour_coef: '',
     coefficient: '',
   });
+  const [editingBpuLineId, setEditingBpuLineId] = useState<number | null>(null);
 
-  const load = async () => {
+  const [batModal, setBatModal] = useState<{ open: boolean; initialNom: string }>({
+    open: false,
+    initialNom: '',
+  });
+  const [contactModal, setContactModal] = useState<{
+    open: boolean;
+    editing: Entite | null;
+  }>({ open: false, editing: null });
+
+  const bpuInputRef = useRef<HTMLInputElement | null>(null);
+  const textInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadDossier = async () => {
     const dc = await getDeptChantier(chantierId);
     setDossier(dc);
-    const marcheCode = dc.marche_nom?.includes('Arve')
-      ? 'D'
-      : dc.marche_nom?.includes('Genevois')
-        ? 'BC'
-        : 'Tous';
-    const bpu = await listBpu({ marche_code: marcheCode });
-    setBpuList(bpu);
   };
 
   useEffect(() => {
+    loadDossier();
+  }, [chantierId]);
+
+  const autoMarcheCode = useMemo(
+    () => getMarcheCodeFromNom(dossier?.marche_nom),
+    [dossier?.marche_nom]
+  );
+
+  const effectiveMarcheCode = autoMarcheCode ?? manualMarcheFallback;
+
+  useEffect(() => {
+    if (!dossier) return;
+    let cancelled = false;
+    listBpu({ marche_code: effectiveMarcheCode }).then((bpu) => {
+      if (cancelled) return;
+      setBpuList(bpu);
+      setNewLine((prev) => {
+        if (!prev.bpu_id) return prev;
+        const stillExists = bpu.some((b) => String(b.id) === String(prev.bpu_id));
+        return stillExists ? prev : { ...prev, bpu_id: '' };
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [dossier?.id, effectiveMarcheCode]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented && !batModal.open && !contactModal.open) {
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, batModal.open, contactModal.open]);
 
-  useEffect(() => {
-    load();
-  }, [chantierId]);
+  const selectedBpu = useMemo(
+    () => bpuList.find((b) => String(b.id) === String(newLine.bpu_id)) || null,
+    [bpuList, newLine.bpu_id]
+  );
 
-  const filteredBpu = useMemo(() => {
-    const q = bpuSearch.trim().toLowerCase();
-    if (!q) return bpuList.slice(0, 80);
-    return bpuList
-      .filter(
-        (b) =>
-          b.numero_bpu.toLowerCase().includes(q) ||
-          b.designation.toLowerCase().includes(q) ||
-          b.type.toLowerCase().includes(q)
-      )
-      .slice(0, 80);
-  }, [bpuList, bpuSearch]);
+  const newLinePreview = useMemo(() => {
+    if (lineMode === 'texte') return null;
+    if (lineMode === 'bpu') {
+      if (!selectedBpu) return null;
+      return computeDevisLigne(
+        {
+          quantite: Number(newLine.quantite) || 0,
+          tarif_pour_coef: Number(newLine.tarif_pour_coef) || 0,
+          coefficient: Number(newLine.coefficient) || 0,
+        },
+        selectedBpu
+      );
+    }
+    return computeDevisLigne(
+      {
+        quantite: Number(newLine.quantite) || 0,
+        tarif_pour_coef: Number(newLine.tarif_pour_coef) || 0,
+        coefficient: Number(newLine.coefficient) || 1,
+      },
+      null
+    );
+  }, [lineMode, selectedBpu, newLine.quantite, newLine.tarif_pour_coef, newLine.coefficient]);
 
   if (!dossier) {
     return (
@@ -98,17 +204,67 @@ export function DeptDevisEditor({
     onUpdated();
   };
 
+  const switchLineMode = (nextMode: NewLineMode) => {
+    setLineMode(nextMode);
+    if (nextMode === 'texte') {
+      setNewLine({ nom: '', bpu_id: '', quantite: '0', tarif_pour_coef: '', coefficient: '' });
+    } else if (nextMode === 'bpu') {
+      setNewLine({ nom: '', bpu_id: '', quantite: '1', tarif_pour_coef: '', coefficient: '' });
+    } else {
+      setNewLine({ nom: '', bpu_id: '', quantite: '1', tarif_pour_coef: '', coefficient: '1' });
+    }
+  };
+
   const addLine = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lineMode === 'texte') {
+      if (!newLine.nom.trim()) return;
+      const updated = await addDeptLigne(dossier.id, {
+        nom: newLine.nom.trim(),
+        bpu_id: null,
+        quantite: 0,
+        tarif_pour_coef: 0,
+        coefficient: 0,
+      });
+      setDossier(updated);
+      setNewLine({ nom: '', bpu_id: '', quantite: '0', tarif_pour_coef: '', coefficient: '' });
+      onUpdated();
+      setTimeout(() => textInputRef.current?.focus(), 20);
+      return;
+    }
+
+    if (lineMode === 'bpu') {
+      if (!selectedBpu) {
+        notify('Sélectionnez un article BPU avant d’ajouter la ligne', 'error');
+        return;
+      }
+      const updated = await addDeptLigne(dossier.id, {
+        nom: newLine.nom.trim() || selectedBpu.designation,
+        bpu_id: selectedBpu.id,
+        quantite: Number(newLine.quantite) || 0,
+        tarif_pour_coef: Number(newLine.tarif_pour_coef) || 0,
+        coefficient: Number(newLine.coefficient) || 0,
+      });
+      setDossier(updated);
+      setNewLine({ nom: '', bpu_id: '', quantite: '1', tarif_pour_coef: '', coefficient: '' });
+      onUpdated();
+      setTimeout(() => bpuInputRef.current?.focus(), 20);
+      return;
+    }
+
+    if (!newLine.nom.trim()) {
+      notify('Renseignez le libellé de la ligne hors-BPU', 'error');
+      return;
+    }
     const updated = await addDeptLigne(dossier.id, {
-      nom: newLine.nom,
-      bpu_id: newLine.bpu_id ? Number(newLine.bpu_id) : null,
+      nom: newLine.nom.trim(),
+      bpu_id: null,
       quantite: Number(newLine.quantite) || 0,
       tarif_pour_coef: Number(newLine.tarif_pour_coef) || 0,
-      coefficient: Number(newLine.coefficient) || 0,
+      coefficient: Number(newLine.coefficient) || 1,
     });
     setDossier(updated);
-    setNewLine({ nom: '', bpu_id: '', quantite: '1', tarif_pour_coef: '', coefficient: '' });
+    setNewLine({ nom: '', bpu_id: '', quantite: '1', tarif_pour_coef: '', coefficient: '1' });
     onUpdated();
   };
 
@@ -122,6 +278,20 @@ export function DeptDevisEditor({
     const updated = await deleteDeptLigne(dossier.id, lineId);
     setDossier(updated);
     onUpdated();
+  };
+
+  const moveLine = async (index: number, direction: -1 | 1) => {
+    const lines = dossier.lignes || [];
+    const target = index + direction;
+    if (target < 0 || target >= lines.length) return;
+    const reordered = lines.slice();
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
+    const updated = await reorderDeptLignes(
+      dossier.id,
+      reordered.map((l) => l.id)
+    );
+    setDossier(updated);
   };
 
   const deleteDossier = async () => {
@@ -148,11 +318,14 @@ export function DeptDevisEditor({
       ? ((dossier.totaux.marge_roguet / dossier.totaux.vente_roguet) * 100).toFixed(1)
       : '0.0';
 
+  const currentBatiment = batiments.find((b) => b.id === dossier.batiment_id) || null;
+  const bpuNeedsCoef = Boolean(selectedBpu && selectedBpu.tarif_ma === 0);
+
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <div
         className="drawer-panel"
-        style={{ width: 'min(1060px, 100vw)' }}
+        style={{ width: 'min(1100px, 100vw)' }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="Fiche devis Département"
@@ -160,7 +333,11 @@ export function DeptDevisEditor({
         <div className="drawer-head">
           <div>
             <div className="flex-row" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
-              {dossier.marche_nom && <span className="badge blue">{dossier.marche_nom}</span>}
+              {dossier.marche_nom && (
+                <span className={`badge ${autoMarcheCode === 'BC' ? 'blue' : autoMarcheCode === 'D' ? 'purple' : 'blue'}`}>
+                  {dossier.marche_nom}
+                </span>
+              )}
               <span className="badge">{dossier.statut}</span>
             </div>
             <h2 style={{ margin: 0, fontSize: 18 }}>{dossier.nom}</h2>
@@ -245,18 +422,43 @@ export function DeptDevisEditor({
                     {config.statutsDept.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </label>
-                <label className="field">
-                  <span className="field-label">Bâtiment</span>
-                  <select
-                    className="select"
-                    value={dossier.batiment_id || ''}
-                    onChange={(e) => updateDossier({ batiment_id: e.target.value ? Number(e.target.value) : null })}
-                  >
-                    <option value="">— Aucun —</option>
-                    {batiments.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
-                  </select>
-                </label>
+                <div className="field">
+                  <span className="field-label">Bâtiment (recherche clavier / ajout)</span>
+                  <SearchableCombobox<Batiment>
+                    items={batiments}
+                    value={dossier.batiment_id}
+                    onChange={(b) => updateDossier({ batiment_id: b ? b.id : null })}
+                    getKey={(b) => b.id}
+                    getLabel={(b) => (b.commune_nom ? `${b.nom} (${b.commune_nom})` : b.nom)}
+                    getSearchText={(b) =>
+                      `${b.nom} ${b.commune_nom || ''} ${b.code_postal || ''} ${b.adresse || ''} ${b.marche_nom || ''}`
+                    }
+                    placeholder="Taper collège, ville, CP…"
+                    emptyText="Aucun bâtiment trouvé."
+                    onCreateNew={(q) => setBatModal({ open: true, initialNom: q })}
+                    createNewLabel={(q) => (q ? `Ajouter le bâtiment "${q}"` : 'Ajouter un nouveau bâtiment')}
+                    renderOption={(b) => {
+                      const code = getMarcheCodeFromNom(b.marche_nom);
+                      return (
+                        <div>
+                          <div className="combobox-option-top">
+                            <span style={{ fontWeight: 600 }}>{b.nom}</span>
+                            {code ? (
+                              <span className={`badge ${code === 'BC' ? 'blue' : 'purple'}`}>{code}</span>
+                            ) : (
+                              <span className="badge amber">Sans marché</span>
+                            )}
+                          </div>
+                          <div className="combobox-option-sub">
+                            {[b.commune_nom, b.code_postal, b.marche_nom].filter(Boolean).join(' · ') || 'Commune non renseignée'}
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                </div>
               </div>
+
               <div className="grid-2" style={{ marginTop: 8 }}>
                 <label className="field">
                   <span className="field-label">Teinte</span>
@@ -295,28 +497,51 @@ export function DeptDevisEditor({
             </div>
 
             <div className="panel" style={{ padding: 12 }}>
-              <div className="field-label" style={{ marginBottom: 6 }}>Interlocuteurs du bâtiment</div>
+              <div className="flex-between" style={{ marginBottom: 8 }}>
+                <span className="field-label">Interlocuteurs du bâtiment</span>
+                {dossier.batiment_id && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setContactModal({ open: true, editing: null })}
+                  >
+                    <UserPlus size={12} /> Ajouter
+                  </button>
+                )}
+              </div>
               {!dossier.interlocuteurs || dossier.interlocuteurs.length === 0 ? (
-                <div className="text-muted text-sm">Aucun interlocuteur rattaché.</div>
+                <div className="text-muted text-sm">
+                  {dossier.batiment_id
+                    ? 'Aucun interlocuteur rattaché à ce bâtiment.'
+                    : 'Sélectionnez un bâtiment pour afficher ses interlocuteurs.'}
+                </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {dossier.interlocuteurs.map((ent) => (
                     <div key={ent.id} className="flex-between" style={{ padding: '4px 0', borderBottom: '1px solid var(--line)' }}>
-                      <div>
+                      <div style={{ minWidth: 0 }}>
                         <strong>{ent.nom_complet}</strong>
                         {ent.fonction && <div className="text-muted text-sm">{ent.fonction}</div>}
                       </div>
-                      <div className="flex-row text-sm">
+                      <div className="flex-row text-sm" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {ent.telephone && (
                           <a href={`tel:${ent.telephone}`} className="btn btn-sm" style={{ textDecoration: 'none' }}>
                             <Phone size={12} /> {ent.telephone}
                           </a>
                         )}
                         {ent.email && (
-                          <a href={`mailto:${ent.email}`} className="btn btn-sm" style={{ textDecoration: 'none' }}>
+                          <a href={`mailto:${ent.email}`} className="btn btn-sm" style={{ textDecoration: 'none' }} title={ent.email}>
                             <Mail size={12} />
                           </a>
                         )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          title="Modifier l'interlocuteur"
+                          onClick={() => setContactModal({ open: true, editing: ent })}
+                        >
+                          <Pencil size={12} />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -325,56 +550,258 @@ export function DeptDevisEditor({
             </div>
           </div>
 
-          <form className="panel" style={{ padding: 12, background: 'var(--surface-alt)' }} onSubmit={addLine}>
-            <div className="flex-between" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
-              <strong className="text-sm">Ajouter une ligne au devis BPU</strong>
-              <input
-                className="input"
-                style={{ maxWidth: 280, minHeight: 30, padding: '3px 8px' }}
-                placeholder="Filtrer les articles BPU (N°, libellé)…"
-                value={bpuSearch}
-                onChange={(e) => setBpuSearch(e.target.value)}
-              />
-            </div>
-            <div className="grid-2">
-              <input
-                className="input"
-                placeholder="Libellé / titre / commentaire de la ligne…"
-                value={newLine.nom}
-                onChange={(e) => setNewLine({ ...newLine, nom: e.target.value })}
-              />
-              <select
-                className="select"
-                value={newLine.bpu_id}
-                onChange={(e) => setNewLine({ ...newLine, bpu_id: e.target.value })}
-              >
-                <option value="">— Sans BPU (titre ou hors-BPU avec coef) —</option>
-                {filteredBpu.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    [{b.marche_code} {b.numero_bpu}] {b.designation.slice(0, 68)} ({formatEuro(b.tarif_roguet)}/{b.unite})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex-between" style={{ marginTop: 8, gap: 10, flexWrap: 'wrap' }}>
-              <div className="flex-row" style={{ flex: 1, flexWrap: 'wrap' }}>
-                <label className="field" style={{ width: 95 }}>
-                  <span className="field-label">Quantité</span>
-                  <input className="input tabular" type="number" step="0.01" value={newLine.quantite} onChange={(e) => setNewLine({ ...newLine, quantite: e.target.value })} />
-                </label>
-                <label className="field" style={{ width: 130 }}>
-                  <span className="field-label">Tarif hors-BPU (€)</span>
-                  <input className="input tabular" type="number" step="0.01" value={newLine.tarif_pour_coef} onChange={(e) => setNewLine({ ...newLine, tarif_pour_coef: e.target.value })} />
-                </label>
-                <label className="field" style={{ width: 100 }}>
-                  <span className="field-label">Coef</span>
-                  <input className="input tabular" type="number" step="0.01" value={newLine.coefficient} onChange={(e) => setNewLine({ ...newLine, coefficient: e.target.value })} />
-                </label>
+          <form
+            className="panel"
+            style={{ padding: 12, background: 'var(--surface-alt)', display: 'flex', flexDirection: 'column', gap: 10 }}
+            onSubmit={addLine}
+          >
+            <div className="flex-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+              <div className="flex-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <div className="tabs" role="tablist" aria-label="Type de ligne de chiffrage">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={lineMode === 'bpu'}
+                    className={`tab-btn ${lineMode === 'bpu' ? 'active' : ''}`}
+                    onClick={() => switchLineMode('bpu')}
+                  >
+                    Ligne BPU
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={lineMode === 'texte'}
+                    className={`tab-btn ${lineMode === 'texte' ? 'active' : ''}`}
+                    onClick={() => switchLineMode('texte')}
+                  >
+                    Texte sans prix
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={lineMode === 'hors_bpu'}
+                    className={`tab-btn ${lineMode === 'hors_bpu' ? 'active' : ''}`}
+                    onClick={() => switchLineMode('hors_bpu')}
+                  >
+                    Hors-BPU (coef)
+                  </button>
+                </div>
               </div>
-              <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: 'end' }}>
-                <Plus size={14} /> Ajouter ligne
-              </button>
+
+              <div className="flex-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                {autoMarcheCode ? (
+                  <span className={`badge ${autoMarcheCode === 'BC' ? 'blue' : 'purple'}`}>
+                    BPU {autoMarcheCode} · {dossier.commune_nom} (auto) · {bpuList.length} articles
+                  </span>
+                ) : (
+                  <div className="flex-row" style={{ gap: 6 }}>
+                    <span className="badge amber">Ville sans marché</span>
+                    <select
+                      className="select"
+                      style={{ width: 'auto', minHeight: 30, padding: '2px 8px', fontSize: 12.5 }}
+                      value={manualMarcheFallback}
+                      onChange={(e) => setManualMarcheFallback(e.target.value as 'Tous' | 'BC' | 'D')}
+                      aria-label="Catalogue BPU manuel"
+                    >
+                      <option value="Tous">BPU BC + D ({bpuList.length})</option>
+                      <option value="BC">BPU BC (Genevois-Est)</option>
+                      <option value="D">BPU D (Arve)</option>
+                    </select>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {lineMode === 'texte' && (
+              <div className="flex-row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <label className="field" style={{ flex: 1, minWidth: 260 }}>
+                  <span className="field-label">Ligne de texte / titre de section / note (sans prix)</span>
+                  <input
+                    ref={textInputRef}
+                    className="input"
+                    placeholder="Ex. CLASSE 108, VIE SCOLAIRE, Remplacement de 2 vitrages…"
+                    value={newLine.nom}
+                    onChange={(e) => setNewLine({ ...newLine, nom: e.target.value })}
+                  />
+                </label>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={!newLine.nom.trim()}>
+                  <Plus size={14} /> Ajouter texte
+                </button>
+              </div>
+            )}
+
+            {lineMode === 'bpu' && (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1.4fr) 110px minmax(200px, 1fr)', gap: 10 }}>
+                  <div className="field">
+                    <span className="field-label">Article BPU * (taper N°, type ou mot-clé)</span>
+                    <SearchableCombobox<BpuArticle>
+                      inputRef={bpuInputRef}
+                      items={bpuList}
+                      value={newLine.bpu_id ? Number(newLine.bpu_id) : null}
+                      onChange={(b) => setNewLine({ ...newLine, bpu_id: b ? String(b.id) : '' })}
+                      getKey={(b) => b.id}
+                      getLabel={(b) => `[${b.numero_bpu}] ${b.designation}`}
+                      getSearchText={(b) => `${b.marche_code} ${b.numero_bpu} ${b.type} ${b.designation} ${b.unite}`}
+                      scoreItem={scoreBpuArticle}
+                      maxResults={80}
+                      placeholder="Ex. 177, antipanique, vitrage 44.2, ferme porte…"
+                      emptyText="Aucun article BPU correspondant."
+                      renderOption={(b) => (
+                        <div>
+                          <div className="combobox-option-top">
+                            <span className="flex-row" style={{ gap: 6 }}>
+                              <span className={`badge ${b.marche_code === 'BC' ? 'blue' : 'purple'}`}>{b.marche_code}</span>
+                              <span className="num-badge">{b.numero_bpu}</span>
+                              {b.type && <span className="text-muted text-sm">{b.type}</span>}
+                            </span>
+                            <span className="tabular text-sm" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                              {b.tarif_roguet > 0
+                                ? `${formatEuro(b.tarif_roguet)} / ${b.unite}`
+                                : 'Sur coef'}
+                            </span>
+                          </div>
+                          <div className="combobox-option-sub" style={{ whiteSpace: 'normal', marginTop: 2, color: 'var(--ink)' }}>
+                            {b.designation}
+                          </div>
+                          {b.tarif_ma > 0 && (
+                            <div className="combobox-option-sub tabular">
+                              MA : {formatEuro(b.tarif_ma)} · MA -3% : {formatEuro(b.tarif_ma_remise)}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    />
+                  </div>
+
+                  <label className="field">
+                    <span className="field-label">
+                      Quantité {selectedBpu?.unite ? `(${selectedBpu.unite})` : ''}
+                    </span>
+                    <input
+                      className="input tabular"
+                      type="number"
+                      step="0.01"
+                      value={newLine.quantite}
+                      onChange={(e) => setNewLine({ ...newLine, quantite: e.target.value })}
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span className="field-label">Libellé / précision</span>
+                    <input
+                      className="input"
+                      placeholder={selectedBpu ? selectedBpu.designation.slice(0, 55) : 'Repère, dimension, commentaire…'}
+                      value={newLine.nom}
+                      onChange={(e) => setNewLine({ ...newLine, nom: e.target.value })}
+                    />
+                  </label>
+                </div>
+
+                {bpuNeedsCoef && (
+                  <div className="flex-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                    <label className="field" style={{ width: 150 }}>
+                      <span className="field-label">Base tarif (€)</span>
+                      <input
+                        className="input tabular"
+                        type="number"
+                        step="0.01"
+                        placeholder="Ex. 730"
+                        value={newLine.tarif_pour_coef}
+                        onChange={(e) => setNewLine({ ...newLine, tarif_pour_coef: e.target.value })}
+                      />
+                    </label>
+                    <label className="field" style={{ width: 120 }}>
+                      <span className="field-label">Coefficient</span>
+                      <input
+                        className="input tabular"
+                        type="number"
+                        step="0.01"
+                        placeholder="Ex. 0.40"
+                        value={newLine.coefficient}
+                        onChange={(e) => setNewLine({ ...newLine, coefficient: e.target.value })}
+                      />
+                    </label>
+                    <span className="text-muted text-sm" style={{ alignSelf: 'end', paddingBottom: 8 }}>
+                      Article BPU sans tarif fixe (calculé via Base × Coef).
+                    </span>
+                  </div>
+                )}
+
+                <div className="devis-preview-bar">
+                  {selectedBpu && newLinePreview ? (
+                    <div className="flex-row tabular text-sm" style={{ flexWrap: 'wrap', gap: 12 }}>
+                      <span><span className="num-badge">{selectedBpu.numero_bpu}</span></span>
+                      <span>PU Roguet : <strong>{formatEuro(selectedBpu.tarif_roguet)}</strong> / {selectedBpu.unite}</span>
+                      <span>Total MA (-3%) : <strong>{formatEuro(newLinePreview.total_ma)}</strong></span>
+                      <span>Total Roguet : <strong>{formatEuro(newLinePreview.total_roguet)}</strong></span>
+                    </div>
+                  ) : (
+                    <span className="text-muted text-sm">
+                      Tapez un N° BPU ou un mot-clé pour filtrer le bordereau {effectiveMarcheCode === 'Tous' ? 'BC + D' : effectiveMarcheCode}.
+                    </span>
+                  )}
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={!selectedBpu}>
+                    <Plus size={14} /> Ajouter ligne BPU
+                  </button>
+                </div>
+              </>
+            )}
+
+            {lineMode === 'hors_bpu' && (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1.5fr) 95px 125px 95px', gap: 10 }}>
+                  <label className="field">
+                    <span className="field-label">Libellé hors-BPU *</span>
+                    <input
+                      className="input"
+                      placeholder="Ex. Plus-value contrôle solaire…"
+                      value={newLine.nom}
+                      onChange={(e) => setNewLine({ ...newLine, nom: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Quantité</span>
+                    <input
+                      className="input tabular"
+                      type="number"
+                      step="0.01"
+                      value={newLine.quantite}
+                      onChange={(e) => setNewLine({ ...newLine, quantite: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Tarif base (€)</span>
+                    <input
+                      className="input tabular"
+                      type="number"
+                      step="0.01"
+                      value={newLine.tarif_pour_coef}
+                      onChange={(e) => setNewLine({ ...newLine, tarif_pour_coef: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Coef</span>
+                    <input
+                      className="input tabular"
+                      type="number"
+                      step="0.01"
+                      value={newLine.coefficient}
+                      onChange={(e) => setNewLine({ ...newLine, coefficient: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <div className="devis-preview-bar">
+                  <div className="flex-row tabular text-sm" style={{ gap: 12 }}>
+                    <span>Total MA (-3%) : <strong>{formatEuro(newLinePreview?.total_ma ?? 0)}</strong></span>
+                    <span>Total Roguet : <strong>{formatEuro(newLinePreview?.total_roguet ?? 0)}</strong></span>
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={!newLine.nom.trim()}>
+                    <Plus size={14} /> Ajouter hors-BPU
+                  </button>
+                </div>
+              </>
+            )}
           </form>
 
           <div className="panel">
@@ -382,9 +809,10 @@ export function DeptDevisEditor({
               <table className="data-table">
                 <thead>
                   <tr>
+                    <th style={{ width: 52 }}>Ordre</th>
                     <th>Ligne / Désignation</th>
                     <th>Article BPU</th>
-                    <th style={{ width: 85 }}>Qté</th>
+                    <th style={{ width: 96 }}>Qté</th>
                     <th style={{ width: 95 }}>Tarif Coef</th>
                     <th style={{ width: 75 }}>Coef</th>
                     <th style={{ textAlign: 'right' }}>Total MA</th>
@@ -394,73 +822,216 @@ export function DeptDevisEditor({
                 </thead>
                 <tbody>
                   {!dossier.lignes || dossier.lignes.length === 0 ? (
-                    <tr><td colSpan={8} className="empty-state">Aucune ligne de devis.</td></tr>
+                    <tr><td colSpan={9} className="empty-state">Aucune ligne de devis.</td></tr>
                   ) : (
-                    dossier.lignes.map((l) => (
-                      <tr key={l.id}>
-                        <td>
-                          <input
-                            className="input"
-                            style={{ minHeight: 30, padding: '3px 6px', fontWeight: !l.bpu_id && l.quantite === 0 ? 700 : 500 }}
-                            defaultValue={l.nom}
-                            key={`lnom-${l.id}-${l.nom}`}
-                            onBlur={(e) => e.target.value !== l.nom && updateLine(l.id, { nom: e.target.value })}
-                          />
-                        </td>
-                        <td className="text-sm">
-                          {l.numero_bpu ? (
-                            <div>
-                              <span className="num-badge">{l.numero_bpu}</span>
-                              <div className="text-muted text-sm" style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {l.bpu_designation}
+                    dossier.lignes.map((l, idx) => {
+                      const isText = isDevisTextLine(l);
+                      const showCoefInputs =
+                        !l.bpu_id || !l.bpu_tarif_ma || l.tarif_pour_coef !== 0 || l.coefficient !== 0;
+                      const isEditingBpu = editingBpuLineId === l.id;
+
+                      if (isText) {
+                        return (
+                          <tr key={l.id} className="devis-text-row">
+                            <td>
+                              <div className="flex-row" style={{ gap: 2 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ padding: '2px 4px', minHeight: 24 }}
+                                  disabled={idx === 0}
+                                  onClick={() => moveLine(idx, -1)}
+                                  title="Monter"
+                                >
+                                  <ChevronUp size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ padding: '2px 4px', minHeight: 24 }}
+                                  disabled={idx === (dossier.lignes?.length || 1) - 1}
+                                  onClick={() => moveLine(idx, 1)}
+                                  title="Descendre"
+                                >
+                                  <ChevronDown size={13} />
+                                </button>
                               </div>
+                            </td>
+                            <td colSpan={7}>
+                              <div className="flex-row" style={{ gap: 8 }}>
+                                <span className="badge">TEXTE</span>
+                                <input
+                                  className="input"
+                                  style={{ minHeight: 30, padding: '3px 8px', fontWeight: 700 }}
+                                  defaultValue={l.nom}
+                                  key={`lnom-${l.id}-${l.nom}`}
+                                  onBlur={(e) => e.target.value !== l.nom && updateLine(l.id, { nom: e.target.value })}
+                                />
+                              </div>
+                            </td>
+                            <td>
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => deleteLine(l.id)} aria-label="Supprimer la ligne">
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      return (
+                        <tr key={l.id}>
+                          <td>
+                            <div className="flex-row" style={{ gap: 2 }}>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ padding: '2px 4px', minHeight: 24 }}
+                                disabled={idx === 0}
+                                onClick={() => moveLine(idx, -1)}
+                                title="Monter"
+                              >
+                                <ChevronUp size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ padding: '2px 4px', minHeight: 24 }}
+                                disabled={idx === (dossier.lignes?.length || 1) - 1}
+                                onClick={() => moveLine(idx, 1)}
+                                title="Descendre"
+                              >
+                                <ChevronDown size={13} />
+                              </button>
                             </div>
-                          ) : (
-                            <span className="text-muted">—</span>
-                          )}
-                        </td>
-                        <td>
-                          <input
-                            className="input tabular"
-                            type="number"
-                            step="0.01"
-                            style={{ minHeight: 30, padding: '3px 6px' }}
-                            defaultValue={l.quantite}
-                            key={`lqu-${l.id}-${l.quantite}`}
-                            onBlur={(e) => Number(e.target.value) !== l.quantite && updateLine(l.id, { quantite: Number(e.target.value) })}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="input tabular"
-                            type="number"
-                            step="0.01"
-                            style={{ minHeight: 30, padding: '3px 6px' }}
-                            defaultValue={l.tarif_pour_coef || ''}
-                            key={`ltc-${l.id}-${l.tarif_pour_coef}`}
-                            onBlur={(e) => (Number(e.target.value) || 0) !== l.tarif_pour_coef && updateLine(l.id, { tarif_pour_coef: Number(e.target.value) || 0 })}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="input tabular"
-                            type="number"
-                            step="0.01"
-                            style={{ minHeight: 30, padding: '3px 6px' }}
-                            defaultValue={l.coefficient || ''}
-                            key={`lcf-${l.id}-${l.coefficient}`}
-                            onBlur={(e) => (Number(e.target.value) || 0) !== l.coefficient && updateLine(l.id, { coefficient: Number(e.target.value) || 0 })}
-                          />
-                        </td>
-                        <td style={{ textAlign: 'right' }} className="tabular">{formatEuro(l.total_ma)}</td>
-                        <td style={{ textAlign: 'right' }} className="tabular"><strong>{formatEuro(l.total_roguet)}</strong></td>
-                        <td>
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => deleteLine(l.id)} aria-label="Supprimer la ligne">
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                          <td>
+                            <input
+                              className="input"
+                              style={{ minHeight: 30, padding: '3px 6px', fontWeight: 500 }}
+                              defaultValue={l.nom}
+                              key={`lnom-${l.id}-${l.nom}`}
+                              onBlur={(e) => e.target.value !== l.nom && updateLine(l.id, { nom: e.target.value })}
+                            />
+                          </td>
+                          <td className="text-sm" style={{ minWidth: 210 }}>
+                            {isEditingBpu ? (
+                              <div className="flex-row" style={{ gap: 4 }}>
+                                <div style={{ flex: 1, minWidth: 180 }}>
+                                  <SearchableCombobox<BpuArticle>
+                                    compact
+                                    autoFocus
+                                    items={bpuList}
+                                    value={l.bpu_id}
+                                    onChange={(b) => {
+                                      setEditingBpuLineId(null);
+                                      if (b) {
+                                        updateLine(l.id, {
+                                          bpu_id: b.id,
+                                          nom: l.nom || b.designation,
+                                        });
+                                      } else if (l.bpu_id) {
+                                        updateLine(l.id, { bpu_id: null });
+                                      }
+                                    }}
+                                    getKey={(b) => b.id}
+                                    getLabel={(b) => `[${b.numero_bpu}] ${b.designation}`}
+                                    getSearchText={(b) => `${b.marche_code} ${b.numero_bpu} ${b.type} ${b.designation}`}
+                                    scoreItem={scoreBpuArticle}
+                                    placeholder="Choisir BPU…"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ padding: '2px 5px', minHeight: 28 }}
+                                  onClick={() => setEditingBpuLineId(null)}
+                                  title="Annuler"
+                                >
+                                  <X size={13} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{
+                                  width: '100%',
+                                  justifyContent: 'flex-start',
+                                  textAlign: 'left',
+                                  padding: '3px 6px',
+                                  minHeight: 30,
+                                  fontWeight: 400,
+                                }}
+                                onClick={() => setEditingBpuLineId(l.id)}
+                                title="Cliquer pour changer l'article BPU"
+                              >
+                                {l.numero_bpu ? (
+                                  <div style={{ minWidth: 0 }}>
+                                    <span className="num-badge">{l.numero_bpu}</span>
+                                    <div className="text-muted text-sm" style={{ maxWidth: 230, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {l.bpu_designation}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-muted">Hors-BPU (cliquer pour lier BPU)</span>
+                                )}
+                              </button>
+                            )}
+                          </td>
+                          <td>
+                            <div className="flex-row" style={{ gap: 4 }}>
+                              <input
+                                className="input tabular"
+                                type="number"
+                                step="0.01"
+                                style={{ minHeight: 30, padding: '3px 6px' }}
+                                defaultValue={l.quantite}
+                                key={`lqu-${l.id}-${l.quantite}`}
+                                onBlur={(e) => Number(e.target.value) !== l.quantite && updateLine(l.id, { quantite: Number(e.target.value) })}
+                              />
+                              {l.bpu_unite && <span className="text-muted text-sm">{l.bpu_unite}</span>}
+                            </div>
+                          </td>
+                          <td>
+                            {showCoefInputs ? (
+                              <input
+                                className="input tabular"
+                                type="number"
+                                step="0.01"
+                                style={{ minHeight: 30, padding: '3px 6px' }}
+                                defaultValue={l.tarif_pour_coef || ''}
+                                key={`ltc-${l.id}-${l.tarif_pour_coef}`}
+                                onBlur={(e) => (Number(e.target.value) || 0) !== l.tarif_pour_coef && updateLine(l.id, { tarif_pour_coef: Number(e.target.value) || 0 })}
+                              />
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+                          <td>
+                            {showCoefInputs ? (
+                              <input
+                                className="input tabular"
+                                type="number"
+                                step="0.01"
+                                style={{ minHeight: 30, padding: '3px 6px' }}
+                                defaultValue={l.coefficient || ''}
+                                key={`lcf-${l.id}-${l.coefficient}`}
+                                onBlur={(e) => (Number(e.target.value) || 0) !== l.coefficient && updateLine(l.id, { coefficient: Number(e.target.value) || 0 })}
+                              />
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right' }} className="tabular">{formatEuro(l.total_ma)}</td>
+                          <td style={{ textAlign: 'right' }} className="tabular"><strong>{formatEuro(l.total_roguet)}</strong></td>
+                          <td>
+                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => deleteLine(l.id)} aria-label="Supprimer la ligne">
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -468,6 +1039,35 @@ export function DeptDevisEditor({
           </div>
         </div>
       </div>
+
+      <BatimentFormModal
+        open={batModal.open}
+        initialNom={batModal.initialNom}
+        communes={communes}
+        marches={marches}
+        onClose={() => setBatModal({ open: false, initialNom: '' })}
+        onCommunesChanged={onCommunesChanged}
+        onSaved={(saved) => {
+          onBatimentSaved(saved);
+          updateDossier({ batiment_id: saved.id });
+        }}
+      />
+
+      <ContactFormModal
+        open={contactModal.open}
+        initialEntite={contactModal.editing}
+        fixedBatimentId={dossier.batiment_id}
+        fixedBatimentNom={currentBatiment?.nom || dossier.batiment_nom}
+        onClose={() => setContactModal({ open: false, editing: null })}
+        onSaved={() => {
+          loadDossier();
+          onUpdated();
+        }}
+        onDeleted={() => {
+          loadDossier();
+          onUpdated();
+        }}
+      />
     </div>
   );
 }

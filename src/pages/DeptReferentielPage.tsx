@@ -1,51 +1,155 @@
-import React, { useEffect, useState } from 'react';
-import { Building2, Mail, Phone, Plus, Users, X } from 'lucide-react';
-import { createBatiment, createEntite, listBatiments, listCommunes, listEntites } from '../api/client';
-import { useToast } from '../components/ToastProvider';
-import type { Batiment, Entite } from '../types';
+import { useEffect, useMemo, useState } from 'react';
+import { Building2, Mail, Pencil, Phone, Plus, RotateCcw, Users } from 'lucide-react';
+import { listBatiments, listCommunes, listEntites, listMarches } from '../api/client';
+import { BatimentDetailDrawer } from '../components/BatimentDetailDrawer';
+import { BatimentFormModal } from '../components/BatimentFormModal';
+import { ContactFormModal } from '../components/ContactFormModal';
+import { getMarcheCodeFromNom, matchesSearchTokens } from '../lib/domain';
+import type { Batiment, Commune, Entite, Marche } from '../types';
 
 export function DeptReferentielPage() {
-  const { notify } = useToast();
   const [tab, setTab] = useState<'batiments' | 'contacts'>('batiments');
   const [batiments, setBatiments] = useState<Batiment[]>([]);
   const [entites, setEntites] = useState<Entite[]>([]);
-  const [communes, setCommunes] = useState<{ id: number; nom: string; marche_nom: string }[]>([]);
+  const [communes, setCommunes] = useState<Commune[]>([]);
+  const [marches, setMarches] = useState<Marche[]>([]);
+
+  // Filtres Bâtiments
+  const [batQuery, setBatQuery] = useState('');
+  const [batMarcheFilter, setBatMarcheFilter] = useState('Tous');
+  const [batCommuneFilter, setBatCommuneFilter] = useState('Toutes');
+  const [batContactFilter, setBatContactFilter] = useState<'tous' | 'avec' | 'sans'>('tous');
+
+  // Filtres Contacts
+  const [entQuery, setEntQuery] = useState('');
+  const [entFonctionFilter, setEntFonctionFilter] = useState('Toutes');
+  const [entBatimentFilter, setEntBatimentFilter] = useState('Tous');
+
+  // Modales & tiroir
+  const [selectedBatimentId, setSelectedBatimentId] = useState<number | null>(null);
   const [newBatOpen, setNewBatOpen] = useState(false);
-  const [newEntOpen, setNewEntOpen] = useState(false);
-  const [batForm, setBatForm] = useState({ nom: '', adresse: '', code_postal: '', commune_id: '' });
-  const [entForm, setEntForm] = useState({ prenom: '', nom: '', fonction: '', telephone: '', email: '' });
+  const [contactModal, setContactModal] = useState<{ open: boolean; editing: Entite | null }>({
+    open: false,
+    editing: null,
+  });
 
   const load = async () => {
-    const [b, e, c] = await Promise.all([listBatiments(), listEntites(), listCommunes()]);
+    const [b, e, c, m] = await Promise.all([
+      listBatiments(),
+      listEntites(),
+      listCommunes(),
+      listMarches(),
+    ]);
     setBatiments(b);
     setEntites(e);
     setCommunes(c);
+    setMarches(m);
   };
 
   useEffect(() => {
     load();
   }, []);
 
-  const createBat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await createBatiment({
-      ...batForm,
-      code_postal: batForm.code_postal ? Number(batForm.code_postal) : null,
-      commune_id: batForm.commune_id ? Number(batForm.commune_id) : null,
+  const selectedBatiment = useMemo(
+    () => batiments.find((b) => b.id === selectedBatimentId) || null,
+    [batiments, selectedBatimentId]
+  );
+
+  const batimentCommuneOptions = useMemo(() => {
+    const set = new Map<string, string>();
+    for (const b of batiments) {
+      if (!b.commune_nom) continue;
+      if (batMarcheFilter === 'SANS' && b.marche_id) continue;
+      if (batMarcheFilter !== 'Tous' && batMarcheFilter !== 'SANS' && String(b.marche_id) !== batMarcheFilter) {
+        continue;
+      }
+      set.set(b.commune_nom, b.commune_nom);
+    }
+    return Array.from(set.values()).sort((a, b) => a.localeCompare(b));
+  }, [batiments, batMarcheFilter]);
+
+  const filteredBatiments = useMemo(() => {
+    return batiments.filter((b) => {
+      if (batMarcheFilter === 'SANS' && b.marche_id) return false;
+      if (batMarcheFilter !== 'Tous' && batMarcheFilter !== 'SANS' && String(b.marche_id) !== batMarcheFilter) {
+        return false;
+      }
+      if (batCommuneFilter !== 'Toutes' && (b.commune_nom || '') !== batCommuneFilter) {
+        return false;
+      }
+      const nbContacts = (b.entites || []).length;
+      if (batContactFilter === 'avec' && nbContacts === 0) return false;
+      if (batContactFilter === 'sans' && nbContacts > 0) return false;
+
+      if (batQuery.trim()) {
+        const contactsStr = (b.entites || [])
+          .map((e) => `${e.nom_complet} ${e.fonction} ${e.telephone}`)
+          .join(' ');
+        const haystack = `${b.nom} ${b.adresse} ${b.code_postal || ''} ${b.commune_nom || ''} ${b.marche_nom || ''} ${contactsStr}`;
+        if (!matchesSearchTokens(haystack, batQuery)) return false;
+      }
+      return true;
     });
-    setNewBatOpen(false);
-    setBatForm({ nom: '', adresse: '', code_postal: '', commune_id: '' });
-    load();
-    notify('Bâtiment ajouté');
+  }, [batiments, batMarcheFilter, batCommuneFilter, batContactFilter, batQuery]);
+
+  const fonctionOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const e of entites) {
+      if (e.fonction?.trim()) set.add(e.fonction.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [entites]);
+
+  const filteredEntites = useMemo(() => {
+    return entites.filter((e) => {
+      if (entFonctionFilter === 'SANS' && e.fonction?.trim()) return false;
+      if (
+        entFonctionFilter !== 'Toutes' &&
+        entFonctionFilter !== 'SANS' &&
+        (e.fonction || '').trim() !== entFonctionFilter
+      ) {
+        return false;
+      }
+      const batList = e.batiments || [];
+      if (entBatimentFilter === 'SANS' && batList.length > 0) return false;
+      if (
+        entBatimentFilter !== 'Tous' &&
+        entBatimentFilter !== 'SANS' &&
+        !batList.some((b) => String(b.id) === entBatimentFilter)
+      ) {
+        return false;
+      }
+      if (entQuery.trim()) {
+        const batsStr = batList.map((b) => b.nom).join(' ');
+        const haystack = `${e.nom_complet} ${e.prenom} ${e.nom} ${e.fonction} ${e.telephone} ${e.email} ${batsStr}`;
+        if (!matchesSearchTokens(haystack, entQuery)) return false;
+      }
+      return true;
+    });
+  }, [entites, entFonctionFilter, entBatimentFilter, entQuery]);
+
+  const hasBatFilters =
+    batQuery.trim() !== '' ||
+    batMarcheFilter !== 'Tous' ||
+    batCommuneFilter !== 'Toutes' ||
+    batContactFilter !== 'tous';
+
+  const hasEntFilters =
+    entQuery.trim() !== '' ||
+    entFonctionFilter !== 'Toutes' ||
+    entBatimentFilter !== 'Tous';
+
+  const resetBatFilters = () => {
+    setBatQuery('');
+    setBatMarcheFilter('Tous');
+    setBatCommuneFilter('Toutes');
+    setBatContactFilter('tous');
   };
 
-  const createEnt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await createEntite(entForm);
-    setNewEntOpen(false);
-    setEntForm({ prenom: '', nom: '', fonction: '', telephone: '', email: '' });
-    load();
-    notify('Contact ajouté');
+  const resetEntFilters = () => {
+    setEntQuery('');
+    setEntFonctionFilter('Toutes');
+    setEntBatimentFilter('Tous');
   };
 
   return (
@@ -69,7 +173,11 @@ export function DeptReferentielPage() {
               <Plus size={15} /> Nouveau bâtiment
             </button>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => setNewEntOpen(true)}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setContactModal({ open: true, editing: null })}
+            >
               <Plus size={15} /> Nouveau contact
             </button>
           )}
@@ -78,6 +186,61 @@ export function DeptReferentielPage() {
 
       {tab === 'batiments' ? (
         <>
+          <div className="filters-bar">
+            <input
+              className="input search-input"
+              placeholder="Rechercher bâtiment, adresse, commune, contact…"
+              value={batQuery}
+              onChange={(e) => setBatQuery(e.target.value)}
+            />
+            <select
+              className="select"
+              value={batMarcheFilter}
+              onChange={(e) => {
+                setBatMarcheFilter(e.target.value);
+                setBatCommuneFilter('Toutes');
+              }}
+              aria-label="Filtrer par marché"
+            >
+              <option value="Tous">Tous marchés</option>
+              {marches
+                .filter((m) => getMarcheCodeFromNom(m.nom) !== null)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>{m.nom}</option>
+                ))}
+              <option value="SANS">Sans marché</option>
+            </select>
+            <select
+              className="select"
+              value={batCommuneFilter}
+              onChange={(e) => setBatCommuneFilter(e.target.value)}
+              aria-label="Filtrer par commune"
+            >
+              <option value="Toutes">Toutes communes</option>
+              {batimentCommuneOptions.map((nom) => (
+                <option key={nom} value={nom}>{nom}</option>
+              ))}
+            </select>
+            <select
+              className="select"
+              value={batContactFilter}
+              onChange={(e) => setBatContactFilter(e.target.value as 'tous' | 'avec' | 'sans')}
+              aria-label="Filtrer par interlocuteurs"
+            >
+              <option value="tous">Tous interlocuteurs</option>
+              <option value="avec">Avec interlocuteur</option>
+              <option value="sans">Sans interlocuteur</option>
+            </select>
+            <span className="text-muted text-sm tabular">
+              {filteredBatiments.length} / {batiments.length} bâtiment(s)
+            </span>
+            {hasBatFilters && (
+              <button type="button" className="btn btn-sm" onClick={resetBatFilters}>
+                <RotateCcw size={13} /> Réinitialiser
+              </button>
+            )}
+          </div>
+
           <div className="panel desktop-table">
             <div className="table-wrap">
               <table className="data-table">
@@ -88,43 +251,148 @@ export function DeptReferentielPage() {
                     <th>Commune</th>
                     <th>Marché</th>
                     <th>Interlocuteurs</th>
+                    <th style={{ width: 96, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {batiments.map((b) => (
-                    <tr key={b.id}>
-                      <td style={{ fontWeight: 600 }}>{b.nom}</td>
-                      <td className="text-sm">{b.adresse} {b.code_postal || ''}</td>
-                      <td>{b.commune_nom || '—'}</td>
-                      <td>{b.marche_nom ? <span className="badge blue">{b.marche_nom}</span> : '—'}</td>
-                      <td>
-                        <div className="flex-row" style={{ flexWrap: 'wrap' }}>
-                          {(b.entites || []).map((e) => <span key={e.id} className="badge">{e.nom_complet}</span>)}
-                        </div>
+                  {filteredBatiments.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-state">
+                        Aucun bâtiment ne correspond aux filtres.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredBatiments.map((b) => {
+                      const code = getMarcheCodeFromNom(b.marche_nom);
+                      return (
+                        <tr
+                          key={b.id}
+                          className="clickable"
+                          onClick={() => setSelectedBatimentId(b.id)}
+                        >
+                          <td style={{ fontWeight: 600 }}>{b.nom}</td>
+                          <td className="text-sm">{b.adresse} {b.code_postal || ''}</td>
+                          <td>{b.commune_nom || '—'}</td>
+                          <td>
+                            {b.marche_nom ? (
+                              <span className={`badge ${code === 'D' ? 'purple' : 'blue'}`}>
+                                {b.marche_nom}
+                              </span>
+                            ) : (
+                              <span className="badge amber">Sans marché</span>
+                            )}
+                          </td>
+                          <td>
+                            <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                              {(!b.entites || b.entites.length === 0) ? (
+                                <span className="text-muted text-sm">Aucun</span>
+                              ) : (
+                                b.entites.map((e) => (
+                                  <span
+                                    key={e.id}
+                                    className="badge"
+                                    title={[e.fonction, e.telephone, e.email].filter(Boolean).join(' · ')}
+                                  >
+                                    {e.nom_complet}
+                                  </span>
+                                ))
+                              )}
+                            </div>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                setSelectedBatimentId(b.id);
+                              }}
+                            >
+                              <Users size={13} /> Gérer
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
+
           <div className="mobile-cards">
-            {batiments.map((b) => (
-              <div key={b.id} className="panel mobile-card">
-                <div className="flex-between">
-                  <strong>{b.nom}</strong>
-                  {b.marche_nom && <span className="badge blue">{b.marche_nom}</span>}
-                </div>
-                <div className="text-muted text-sm">{b.adresse} {b.code_postal || ''} · {b.commune_nom || '—'}</div>
-                <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
-                  {(b.entites || []).map((e) => <span key={e.id} className="badge">{e.nom_complet}</span>)}
-                </div>
-              </div>
-            ))}
+            {filteredBatiments.length === 0 ? (
+              <div className="panel"><div className="empty-state">Aucun bâtiment ne correspond aux filtres.</div></div>
+            ) : (
+              filteredBatiments.map((b) => {
+                const code = getMarcheCodeFromNom(b.marche_nom);
+                return (
+                  <div
+                    key={b.id}
+                    className="panel mobile-card"
+                    onClick={() => setSelectedBatimentId(b.id)}
+                  >
+                    <div className="flex-between">
+                      <strong>{b.nom}</strong>
+                      {b.marche_nom ? (
+                        <span className={`badge ${code === 'D' ? 'purple' : 'blue'}`}>{b.marche_nom}</span>
+                      ) : (
+                        <span className="badge amber">Sans marché</span>
+                      )}
+                    </div>
+                    <div className="text-muted text-sm">{b.adresse} {b.code_postal || ''} · {b.commune_nom || '—'}</div>
+                    <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                      {(b.entites || []).map((e) => <span key={e.id} className="badge">{e.nom_complet}</span>)}
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </>
       ) : (
         <>
+          <div className="filters-bar">
+            <input
+              className="input search-input"
+              placeholder="Rechercher nom, fonction, tél, e-mail, bâtiment…"
+              value={entQuery}
+              onChange={(e) => setEntQuery(e.target.value)}
+            />
+            <select
+              className="select"
+              value={entFonctionFilter}
+              onChange={(e) => setEntFonctionFilter(e.target.value)}
+              aria-label="Filtrer par fonction"
+            >
+              <option value="Toutes">Toutes fonctions</option>
+              {fonctionOptions.map((fn) => (
+                <option key={fn} value={fn}>{fn}</option>
+              ))}
+              <option value="SANS">Sans fonction</option>
+            </select>
+            <select
+              className="select"
+              value={entBatimentFilter}
+              onChange={(e) => setEntBatimentFilter(e.target.value)}
+              aria-label="Filtrer par bâtiment"
+            >
+              <option value="Tous">Tous bâtiments</option>
+              {batiments.map((b) => (
+                <option key={b.id} value={b.id}>{b.nom}</option>
+              ))}
+              <option value="SANS">Sans bâtiment</option>
+            </select>
+            <span className="text-muted text-sm tabular">
+              {filteredEntites.length} / {entites.length} contact(s)
+            </span>
+            {hasEntFilters && (
+              <button type="button" className="btn btn-sm" onClick={resetEntFilters}>
+                <RotateCcw size={13} /> Réinitialiser
+              </button>
+            )}
+          </div>
+
           <div className="panel desktop-table">
             <div className="table-wrap">
               <table className="data-table">
@@ -135,108 +403,154 @@ export function DeptReferentielPage() {
                     <th>Téléphone</th>
                     <th>E-mail</th>
                     <th>Bâtiments</th>
+                    <th style={{ width: 96, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {entites.map((e) => (
-                    <tr key={e.id}>
-                      <td style={{ fontWeight: 600 }}>{e.nom_complet}</td>
-                      <td>{e.fonction ? <span className="badge">{e.fonction}</span> : '—'}</td>
-                      <td>
-                        {e.telephone ? (
-                          <a href={`tel:${e.telephone}`} className="flex-row text-sm">
-                            <Phone size={13} /> {e.telephone}
-                          </a>
-                        ) : '—'}
-                      </td>
-                      <td>
-                        {e.email ? (
-                          <a href={`mailto:${e.email}`} className="flex-row text-sm">
-                            <Mail size={13} /> {e.email}
-                          </a>
-                        ) : '—'}
-                      </td>
-                      <td>
-                        <div className="flex-row" style={{ flexWrap: 'wrap' }}>
-                          {(e.batiments || []).map((b) => <span key={b.id} className="badge">{b.nom}</span>)}
-                        </div>
+                  {filteredEntites.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-state">
+                        Aucun contact ne correspond aux filtres.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredEntites.map((e) => (
+                      <tr
+                        key={e.id}
+                        className="clickable"
+                        onClick={() => setContactModal({ open: true, editing: e })}
+                      >
+                        <td style={{ fontWeight: 600 }}>{e.nom_complet}</td>
+                        <td>{e.fonction ? <span className="badge">{e.fonction}</span> : '—'}</td>
+                        <td>
+                          {e.telephone ? (
+                            <a
+                              href={`tel:${e.telephone}`}
+                              className="flex-row text-sm"
+                              onClick={(ev) => ev.stopPropagation()}
+                            >
+                              <Phone size={13} /> <span className="tabular">{e.telephone}</span>
+                            </a>
+                          ) : '—'}
+                        </td>
+                        <td>
+                          {e.email ? (
+                            <a
+                              href={`mailto:${e.email}`}
+                              className="flex-row text-sm"
+                              onClick={(ev) => ev.stopPropagation()}
+                            >
+                              <Mail size={13} /> {e.email}
+                            </a>
+                          ) : '—'}
+                        </td>
+                        <td>
+                          <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                            {(e.batiments || []).map((b) => <span key={b.id} className="badge">{b.nom}</span>)}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setContactModal({ open: true, editing: e });
+                            }}
+                          >
+                            <Pencil size={13} /> Modifier
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
+
           <div className="mobile-cards">
-            {entites.map((e) => (
-              <div key={e.id} className="panel mobile-card">
-                <div className="flex-between">
-                  <strong>{e.nom_complet}</strong>
-                  {e.fonction && <span className="badge">{e.fonction}</span>}
+            {filteredEntites.length === 0 ? (
+              <div className="panel"><div className="empty-state">Aucun contact ne correspond aux filtres.</div></div>
+            ) : (
+              filteredEntites.map((e) => (
+                <div
+                  key={e.id}
+                  className="panel mobile-card"
+                  onClick={() => setContactModal({ open: true, editing: e })}
+                >
+                  <div className="flex-between">
+                    <strong>{e.nom_complet}</strong>
+                    {e.fonction && <span className="badge">{e.fonction}</span>}
+                  </div>
+                  <div className="flex-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    {e.telephone && (
+                      <a
+                        href={`tel:${e.telephone}`}
+                        className="btn btn-sm"
+                        onClick={(ev) => ev.stopPropagation()}
+                      >
+                        <Phone size={12} /> {e.telephone}
+                      </a>
+                    )}
+                    {e.email && (
+                      <a
+                        href={`mailto:${e.email}`}
+                        className="btn btn-sm"
+                        onClick={(ev) => ev.stopPropagation()}
+                      >
+                        <Mail size={12} /> E-mail
+                      </a>
+                    )}
+                  </div>
+                  {(e.batiments || []).length > 0 && (
+                    <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                      {(e.batiments || []).map((b) => <span key={b.id} className="badge">{b.nom}</span>)}
+                    </div>
+                  )}
                 </div>
-                <div className="flex-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  {e.telephone && <a href={`tel:${e.telephone}`} className="btn btn-sm"><Phone size={12} /> {e.telephone}</a>}
-                  {e.email && <a href={`mailto:${e.email}`} className="btn btn-sm"><Mail size={12} /> E-mail</a>}
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </>
       )}
 
-      {newBatOpen && (
-        <div className="modal-backdrop" onClick={() => setNewBatOpen(false)}>
-          <form className="modal-box" onClick={(e) => e.stopPropagation()} onSubmit={createBat}>
-            <div className="modal-head">
-              <h2>Nouveau bâtiment</h2>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNewBatOpen(false)}><X size={18} /></button>
-            </div>
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <label className="field"><span className="field-label">Nom *</span><input className="input" required value={batForm.nom} onChange={(e) => setBatForm({ ...batForm, nom: e.target.value })} /></label>
-              <label className="field"><span className="field-label">Adresse</span><input className="input" value={batForm.adresse} onChange={(e) => setBatForm({ ...batForm, adresse: e.target.value })} /></label>
-              <div className="grid-2">
-                <label className="field"><span className="field-label">Code postal</span><input className="input" type="number" value={batForm.code_postal} onChange={(e) => setBatForm({ ...batForm, code_postal: e.target.value })} /></label>
-                <label className="field"><span className="field-label">Commune</span>
-                  <select className="select" value={batForm.commune_id} onChange={(e) => setBatForm({ ...batForm, commune_id: e.target.value })}>
-                    <option value="">— Sélectionner —</option>
-                    {communes.map((c) => <option key={c.id} value={c.id}>{c.nom} ({c.marche_nom || '—'})</option>)}
-                  </select>
-                </label>
-              </div>
-            </div>
-            <div className="modal-foot">
-              <button type="button" className="btn" onClick={() => setNewBatOpen(false)}>Annuler</button>
-              <button type="submit" className="btn btn-primary">Ajouter</button>
-            </div>
-          </form>
-        </div>
+      {selectedBatiment && (
+        <BatimentDetailDrawer
+          batiment={selectedBatiment}
+          communes={communes}
+          marches={marches}
+          allEntites={entites}
+          onClose={() => setSelectedBatimentId(null)}
+          onUpdated={load}
+          onCommunesChanged={setCommunes}
+        />
       )}
 
-      {newEntOpen && (
-        <div className="modal-backdrop" onClick={() => setNewEntOpen(false)}>
-          <form className="modal-box" onClick={(e) => e.stopPropagation()} onSubmit={createEnt}>
-            <div className="modal-head">
-              <h2>Nouveau contact</h2>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNewEntOpen(false)}><X size={18} /></button>
-            </div>
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="grid-2">
-                <label className="field"><span className="field-label">Prénom</span><input className="input" value={entForm.prenom} onChange={(e) => setEntForm({ ...entForm, prenom: e.target.value })} /></label>
-                <label className="field"><span className="field-label">Nom *</span><input className="input" required value={entForm.nom} onChange={(e) => setEntForm({ ...entForm, nom: e.target.value })} /></label>
-              </div>
-              <label className="field"><span className="field-label">Fonction</span><input className="input" value={entForm.fonction} onChange={(e) => setEntForm({ ...entForm, fonction: e.target.value })} /></label>
-              <div className="grid-2">
-                <label className="field"><span className="field-label">Téléphone</span><input className="input" value={entForm.telephone} onChange={(e) => setEntForm({ ...entForm, telephone: e.target.value })} /></label>
-                <label className="field"><span className="field-label">E-mail</span><input className="input" type="email" value={entForm.email} onChange={(e) => setEntForm({ ...entForm, email: e.target.value })} /></label>
-              </div>
-            </div>
-            <div className="modal-foot">
-              <button type="button" className="btn" onClick={() => setNewEntOpen(false)}>Annuler</button>
-              <button type="submit" className="btn btn-primary">Ajouter</button>
-            </div>
-          </form>
-        </div>
-      )}
+      <BatimentFormModal
+        open={newBatOpen}
+        communes={communes}
+        marches={marches}
+        onClose={() => setNewBatOpen(false)}
+        onCommunesChanged={setCommunes}
+        onSaved={(saved) => {
+          load();
+          setSelectedBatimentId(saved.id);
+        }}
+      />
+
+      <ContactFormModal
+        open={contactModal.open}
+        initialEntite={contactModal.editing}
+        batiments={batiments}
+        onClose={() => setContactModal({ open: false, editing: null })}
+        onSaved={() => {
+          load();
+        }}
+        onDeleted={() => {
+          load();
+        }}
+      />
     </div>
   );
 }

@@ -69,12 +69,13 @@ export const EQUIPE = [
 ] as const;
 
 export const TYPES_TACHE = [
+  'Bureau',
+  'Fabrication',
+  'Pose',
   'Devis',
   'Prises de côte',
   'Plans',
   'Commande',
-  'Fabrication',
-  'Pose',
 ] as const;
 
 export const STATUTS_TACHE = [
@@ -242,6 +243,45 @@ export function computeDevisLigne(
     total_roguet: totalRoguet,
     marge_roguet: margeRoguet,
   };
+}
+
+export function normalizeSearchText(value: string | null | undefined): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-'’_/]+/g, ' ')
+    .toLowerCase()
+    .trim();
+}
+
+export function matchesSearchTokens(haystack: string, query: string): boolean {
+  const qNorm = normalizeSearchText(query);
+  if (!qNorm) return true;
+  const hNorm = normalizeSearchText(haystack);
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  return tokens.every((t) => hNorm.includes(t));
+}
+
+export function getMarcheCodeFromNom(marcheNom: string | null | undefined): 'BC' | 'D' | null {
+  const norm = normalizeSearchText(marcheNom);
+  if (!norm) return null;
+  if (norm.includes('arve') || /^d(\b|\s|-)/.test(norm)) return 'D';
+  if (norm.includes('genevois') || /^bc(\b|\s|-)/.test(norm)) return 'BC';
+  return null;
+}
+
+export function isDevisTextLine(ligne: {
+  bpu_id?: number | null;
+  quantite?: number | null;
+  tarif_pour_coef?: number | null;
+  coefficient?: number | null;
+}): boolean {
+  return (
+    !ligne.bpu_id &&
+    Number(ligne.quantite || 0) === 0 &&
+    Number(ligne.tarif_pour_coef || 0) === 0 &&
+    Number(ligne.coefficient || 0) === 0
+  );
 }
 
 export function computeWeekLabel(dateIso: string | null | undefined): string {

@@ -2175,3 +2175,218 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Combobox avec recherche clavier & menu Portal */
+.combobox {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.combobox-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.combobox-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.combobox-input {
+  padding-left: 30px;
+  padding-right: 54px;
+}
+
+.combobox.is-compact .combobox-icon {
+  left: 8px;
+}
+
+.combobox-input.is-compact {
+  min-height: 30px;
+  padding: 3px 48px 3px 26px;
+  font-size: 12.5px;
+}
+
+.combobox-actions {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.combobox-clear,
+.combobox-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  padding: 0;
+}
+
+.combobox-clear:hover,
+.combobox-toggle:hover {
+  background: var(--z10);
+  color: var(--z1);
+}
+
+.combobox-menu {
+  z-index: 150;
+  background: var(--z11);
+  border: 2px solid var(--z1);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.combobox-option {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  background: var(--z11);
+  color: var(--ink);
+  padding: 8px 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+
+.combobox-option:last-of-type {
+  border-bottom: 0;
+}
+
+.combobox-option.is-highlighted {
+  background: var(--z10);
+  border-left-color: var(--z1);
+}
+
+.combobox-option.is-selected {
+  background: var(--accent-soft);
+  border-left-color: var(--z1);
+}
+
+.combobox-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.combobox-option-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combobox-empty {
+  padding: 12px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.combobox-create {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  padding: 9px 10px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  position: sticky;
+  bottom: 0;
+}
+
+.combobox-create:hover,
+.combobox-create.is-highlighted {
+  background: var(--accent);
+}
+
+/* Chiffrage Département : Lignes texte, aperçu et interlocuteurs */
+.devis-text-row td {
+  background: var(--z10);
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.devis-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--z11);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+.bpu-auto-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line-strong);
+  background: var(--z11);
+  font-size: 12px;
+}
+
+.contact-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--z11);
+}
+
+.chip-removable {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line-strong);
+  background: var(--z10);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chip-removable button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.chip-removable button:hover {
+  color: var(--tone-red-fg);
+}

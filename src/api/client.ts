@@ -25,12 +25,14 @@ import type {
   ChantierDetail,
   ChecklistItem,
   Commande,
+  Commune,
   DashboardData,
   DeptChantier,
   DeptDevisLigne,
   Dessin,
   DrStoreItem,
   Entite,
+  Marche,
   OrderAssets,
   PieceJointe,
   PlanningItem,
@@ -1300,6 +1302,25 @@ export async function deleteDeptLigne(deptChantierId: number, lineId: number): P
   return getDeptChantier(deptChantierId);
 }
 
+export async function reorderDeptLignes(
+  deptChantierId: number,
+  orderedLineIds: number[]
+): Promise<DeptChantier> {
+  const results = await Promise.all(
+    orderedLineIds.map((lineId, idx) =>
+      supabase
+        .from('dept_devis_lignes')
+        .update({ ordre: idx + 1 })
+        .eq('id', lineId)
+        .eq('dept_chantier_id', deptChantierId)
+    )
+  );
+  for (const res of results) {
+    if (res.error) throw new Error(res.error.message);
+  }
+  return getDeptChantier(deptChantierId);
+}
+
 // --- BPU & Référentiel ---
 export async function listBpu(opts?: { marche_code?: string; q?: string }): Promise<BpuArticle[]> {
   let req = supabase
@@ -1352,29 +1373,64 @@ export async function deleteBpu(id: number): Promise<void> {
   throwIfError(await supabase.from('bpu_articles').delete().eq('id', id));
 }
 
-export async function listMarches(): Promise<{ id: number; nom: string }[]> {
+export async function listMarches(): Promise<Marche[]> {
   return throwIfError(await supabase.from('marches').select('*').order('nom')) || [];
 }
 
-export async function listCommunes(): Promise<{ id: number; nom: string; marche_nom: string }[]> {
+function formatCommune(c: any): Commune {
+  return {
+    id: c.id,
+    nom: c.nom,
+    marche_id: c.marche_id ?? null,
+    marche_nom: c.marches?.nom || '',
+  };
+}
+
+export async function listCommunes(): Promise<Commune[]> {
   const rows = throwIfError(
     await supabase.from('communes').select('*, marches(nom)').order('nom')
   );
-  return (rows || []).map((c: any) => ({
-    id: c.id,
-    nom: c.nom,
-    marche_nom: c.marches?.nom || '',
-  }));
+  return (rows || []).map(formatCommune);
 }
 
-export async function listBatiments(): Promise<Batiment[]> {
-  const rows = throwIfError(
+export async function createCommune(input: {
+  nom: string;
+  marche_id: number | null;
+}): Promise<Commune> {
+  const row = throwIfError(
     await supabase
-      .from('batiments')
-      .select('*, communes(id, nom, marches(id, nom)), batiment_entites(entites(*))')
-      .order('nom')
+      .from('communes')
+      .insert({
+        nom: input.nom.trim(),
+        marche_id: input.marche_id ?? null,
+      })
+      .select('*, marches(nom)')
+      .single()
   );
-  return (rows || []).map((b: any) => ({
+  return formatCommune(row);
+}
+
+export async function updateCommune(
+  id: number,
+  patch: { nom?: string; marche_id?: number | null }
+): Promise<Commune> {
+  const payload: Record<string, any> = {};
+  if (patch.nom !== undefined) payload.nom = patch.nom.trim();
+  if (patch.marche_id !== undefined) payload.marche_id = patch.marche_id;
+  const row = throwIfError(
+    await supabase.from('communes').update(payload).eq('id', id).select('*, marches(nom)').single()
+  );
+  return formatCommune(row);
+}
+
+const BATIMENT_SELECT = '*, communes(id, nom, marches(id, nom)), batiment_entites(entites(*))';
+
+function formatBatiment(b: any): Batiment {
+  const entites: Entite[] = (b.batiment_entites || [])
+    .map((be: any) => be.entites)
+    .filter(Boolean)
+    .sort((a: Entite, c: Entite) => (a.nom_complet || '').localeCompare(c.nom_complet || ''));
+  return {
     id: b.id,
     nom: b.nom,
     adresse: b.adresse || '',
@@ -1383,8 +1439,15 @@ export async function listBatiments(): Promise<Batiment[]> {
     commune_nom: b.communes?.nom ?? null,
     marche_id: b.communes?.marches?.id ?? null,
     marche_nom: b.communes?.marches?.nom ?? null,
-    entites: (b.batiment_entites || []).map((be: any) => be.entites).filter(Boolean),
-  }));
+    entites,
+  };
+}
+
+export async function listBatiments(): Promise<Batiment[]> {
+  const rows = throwIfError(
+    await supabase.from('batiments').select(BATIMENT_SELECT).order('nom')
+  );
+  return (rows || []).map(formatBatiment);
 }
 
 export async function createBatiment(input: {
@@ -1392,19 +1455,60 @@ export async function createBatiment(input: {
   adresse?: string;
   code_postal?: number | null;
   commune_id?: number | null;
-}) {
-  return throwIfError(
+}): Promise<Batiment> {
+  const row = throwIfError(
     await supabase
       .from('batiments')
       .insert({
         nom: input.nom.trim(),
-        adresse: input.adresse || '',
+        adresse: (input.adresse || '').trim(),
         code_postal: input.code_postal ?? null,
         commune_id: input.commune_id ?? null,
       })
-      .select('*')
+      .select(BATIMENT_SELECT)
       .single()
   );
+  return formatBatiment(row);
+}
+
+export async function updateBatiment(
+  id: number,
+  patch: {
+    nom?: string;
+    adresse?: string;
+    code_postal?: number | null;
+    commune_id?: number | null;
+  }
+): Promise<Batiment> {
+  const payload: Record<string, any> = {};
+  if (patch.nom !== undefined) payload.nom = patch.nom.trim();
+  if (patch.adresse !== undefined) payload.adresse = patch.adresse.trim();
+  if (patch.code_postal !== undefined) payload.code_postal = patch.code_postal;
+  if (patch.commune_id !== undefined) payload.commune_id = patch.commune_id;
+  const row = throwIfError(
+    await supabase.from('batiments').update(payload).eq('id', id).select(BATIMENT_SELECT).single()
+  );
+  return formatBatiment(row);
+}
+
+export async function deleteBatiment(id: number): Promise<void> {
+  throwIfError(await supabase.from('batiments').delete().eq('id', id));
+}
+
+function formatEntite(e: any): Entite {
+  return {
+    id: e.id,
+    nom_complet: e.nom_complet,
+    prenom: e.prenom || '',
+    nom: e.nom || '',
+    fonction: e.fonction || '',
+    telephone: e.telephone || '',
+    email: e.email || '',
+    batiments: (e.batiment_entites || [])
+      .map((be: any) => be.batiments)
+      .filter(Boolean)
+      .sort((a: { nom: string }, b: { nom: string }) => a.nom.localeCompare(b.nom)),
+  };
 }
 
 export async function listEntites(): Promise<Entite[]> {
@@ -1414,16 +1518,7 @@ export async function listEntites(): Promise<Entite[]> {
       .select('*, batiment_entites(batiments(id, nom))')
       .order('nom_complet')
   );
-  return (rows || []).map((e: any) => ({
-    id: e.id,
-    nom_complet: e.nom_complet,
-    prenom: e.prenom || '',
-    nom: e.nom || '',
-    fonction: e.fonction || '',
-    telephone: e.telephone || '',
-    email: e.email || '',
-    batiments: (e.batiment_entites || []).map((be: any) => be.batiments).filter(Boolean),
-  }));
+  return (rows || []).map(formatEntite);
 }
 
 export async function createEntite(input: {
@@ -1432,22 +1527,140 @@ export async function createEntite(input: {
   fonction?: string;
   telephone?: string;
   email?: string;
-}) {
-  const nomComplet = `${(input.prenom || '').trim()} ${(input.nom || '').trim()}`.trim();
-  return throwIfError(
+  batiment_ids?: number[];
+}): Promise<Entite> {
+  const prenom = (input.prenom || '').trim();
+  const nom = (input.nom || '').trim();
+  const nomComplet = `${prenom} ${nom}`.trim();
+  const inserted = throwIfError(
     await supabase
       .from('entites')
       .insert({
         nom_complet: nomComplet,
-        prenom: input.prenom || '',
-        nom: input.nom || '',
-        fonction: input.fonction || '',
-        telephone: input.telephone || '',
-        email: input.email || '',
+        prenom,
+        nom,
+        fonction: (input.fonction || '').trim(),
+        telephone: (input.telephone || '').trim(),
+        email: (input.email || '').trim(),
       })
-      .select('*')
+      .select('id')
       .single()
   );
+  if (!inserted) throw new Error('Création du contact échouée');
+  if (input.batiment_ids && input.batiment_ids.length > 0) {
+    const uniqueIds = Array.from(new Set(input.batiment_ids));
+    throwIfError(
+      await supabase
+        .from('batiment_entites')
+        .upsert(
+          uniqueIds.map((batiment_id) => ({ batiment_id, entite_id: inserted.id })),
+          { onConflict: 'batiment_id,entite_id' }
+        )
+    );
+  }
+  const full = throwIfError(
+    await supabase
+      .from('entites')
+      .select('*, batiment_entites(batiments(id, nom))')
+      .eq('id', inserted.id)
+      .single()
+  );
+  return formatEntite(full);
+}
+
+export async function updateEntite(
+  id: number,
+  patch: {
+    prenom?: string;
+    nom?: string;
+    fonction?: string;
+    telephone?: string;
+    email?: string;
+  }
+): Promise<Entite> {
+  const payload: Record<string, any> = {};
+  if (patch.prenom !== undefined) payload.prenom = patch.prenom.trim();
+  if (patch.nom !== undefined) payload.nom = patch.nom.trim();
+  if (patch.fonction !== undefined) payload.fonction = patch.fonction.trim();
+  if (patch.telephone !== undefined) payload.telephone = patch.telephone.trim();
+  if (patch.email !== undefined) payload.email = patch.email.trim();
+  if (patch.prenom !== undefined || patch.nom !== undefined) {
+    let p = payload.prenom;
+    let n = payload.nom;
+    if (p === undefined || n === undefined) {
+      const cur = throwIfError(
+        await supabase.from('entites').select('prenom, nom').eq('id', id).single()
+      );
+      if (p === undefined) p = cur?.prenom || '';
+      if (n === undefined) n = cur?.nom || '';
+    }
+    payload.nom_complet = `${String(p || '').trim()} ${String(n || '').trim()}`.trim();
+  }
+  const row = throwIfError(
+    await supabase
+      .from('entites')
+      .update(payload)
+      .eq('id', id)
+      .select('*, batiment_entites(batiments(id, nom))')
+      .single()
+  );
+  return formatEntite(row);
+}
+
+export async function deleteEntite(id: number): Promise<void> {
+  throwIfError(await supabase.from('entites').delete().eq('id', id));
+}
+
+export async function linkBatimentEntite(batimentId: number, entiteId: number): Promise<void> {
+  throwIfError(
+    await supabase
+      .from('batiment_entites')
+      .upsert(
+        { batiment_id: batimentId, entite_id: entiteId },
+        { onConflict: 'batiment_id,entite_id' }
+      )
+  );
+}
+
+export async function unlinkBatimentEntite(batimentId: number, entiteId: number): Promise<void> {
+  throwIfError(
+    await supabase
+      .from('batiment_entites')
+      .delete()
+      .eq('batiment_id', batimentId)
+      .eq('entite_id', entiteId)
+  );
+}
+
+export async function syncEntiteBatiments(entiteId: number, batimentIds: number[]): Promise<void> {
+  const existing = throwIfError(
+    await supabase.from('batiment_entites').select('batiment_id').eq('entite_id', entiteId)
+  ) || [];
+  const currentIds = new Set<number>(existing.map((r: any) => Number(r.batiment_id)));
+  const targetIds = new Set<number>(batimentIds);
+
+  const toRemove = Array.from(currentIds).filter((id) => !targetIds.has(id));
+  const toAdd = Array.from(targetIds).filter((id) => !currentIds.has(id));
+
+  if (toRemove.length > 0) {
+    throwIfError(
+      await supabase
+        .from('batiment_entites')
+        .delete()
+        .eq('entite_id', entiteId)
+        .in('batiment_id', toRemove)
+    );
+  }
+  if (toAdd.length > 0) {
+    throwIfError(
+      await supabase
+        .from('batiment_entites')
+        .upsert(
+          toAdd.map((batiment_id) => ({ batiment_id, entite_id: entiteId })),
+          { onConflict: 'batiment_id,entite_id' }
+        )
+    );
+  }
 }
 
 // --- Recherche Globale ---

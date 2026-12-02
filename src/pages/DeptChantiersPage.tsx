@@ -1,16 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import {
   createDeptChantier,
   formatDateFr,
   formatEuro,
   listBatiments,
+  listCommunes,
   listDeptChantiers,
   listMarches,
 } from '../api/client';
+import { BatimentFormModal } from '../components/BatimentFormModal';
 import { DeptDevisEditor } from '../components/DeptDevisEditor';
+import { SearchableCombobox } from '../components/SearchableCombobox';
 import { useToast } from '../components/ToastProvider';
-import type { AppConfig, Batiment, Chantier, DeptChantier } from '../types';
+import { getMarcheCodeFromNom } from '../lib/domain';
+import type { AppConfig, Batiment, Chantier, Commune, DeptChantier, Marche } from '../types';
 
 interface DeptChantiersPageProps {
   config: AppConfig;
@@ -39,7 +43,8 @@ export function DeptChantiersPage({
 }: DeptChantiersPageProps) {
   const { notify } = useToast();
   const [dossiers, setDossiers] = useState<DeptChantier[]>([]);
-  const [marches, setMarches] = useState<{ id: number; nom: string }[]>([]);
+  const [marches, setMarches] = useState<Marche[]>([]);
+  const [communes, setCommunes] = useState<Commune[]>([]);
   const [batiments, setBatiments] = useState<Batiment[]>([]);
   const [statut, setStatut] = useState('Tous');
   const [marcheId, setMarcheId] = useState('Tous');
@@ -47,15 +52,20 @@ export function DeptChantiersPage({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ nom: '', batiment_id: '', statut: 'Devis', teinte: '' });
+  const [batModal, setBatModal] = useState<{ open: boolean; initialNom: string }>({
+    open: false,
+    initialNom: '',
+  });
 
   const load = async () => {
     setDossiers(await listDeptChantiers({ statut, marche_id: marcheId, q: query }));
   };
 
   useEffect(() => {
-    Promise.all([listMarches(), listBatiments()]).then(([m, b]) => {
+    Promise.all([listMarches(), listBatiments(), listCommunes()]).then(([m, b, c]) => {
       setMarches(m);
       setBatiments(b);
+      setCommunes(c);
     });
   }, []);
 
@@ -70,6 +80,13 @@ export function DeptChantiersPage({
     }
   }, [initialSelectedId]);
 
+  const selectedFormBatiment = useMemo(
+    () => batiments.find((b) => String(b.id) === String(form.batiment_id)) || null,
+    [batiments, form.batiment_id]
+  );
+
+  const formAutoMarche = getMarcheCodeFromNom(selectedFormBatiment?.marche_nom);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nom.trim()) return;
@@ -83,6 +100,14 @@ export function DeptChantiersPage({
     onRefreshCounts();
     setSelectedId(created.id);
     notify('Dossier Département créé');
+  };
+
+  const handleBatimentSaved = (saved: Batiment) => {
+    setBatiments((prev) => {
+      const exists = prev.some((b) => b.id === saved.id);
+      const next = exists ? prev.map((b) => (b.id === saved.id ? saved : b)) : [...prev, saved];
+      return next.sort((a, b) => a.nom.localeCompare(b.nom));
+    });
   };
 
   const totalMa = dossiers.reduce((acc, d) => acc + (d.totaux.vente_ma || 0), 0);
@@ -202,15 +227,65 @@ export function DeptChantiersPage({
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <label className="field">
                 <span className="field-label">Intitulé du dossier *</span>
-                <input className="input" required value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} />
+                <input
+                  autoFocus
+                  className="input"
+                  required
+                  value={form.nom}
+                  onChange={(e) => setForm({ ...form, nom: e.target.value })}
+                  placeholder="Ex. Remplacement ferme-porte RDC, vitrage classe 104…"
+                />
               </label>
-              <label className="field">
-                <span className="field-label">Bâtiment</span>
-                <select className="select" value={form.batiment_id} onChange={(e) => setForm({ ...form, batiment_id: e.target.value })}>
-                  <option value="">— Sélectionner —</option>
-                  {batiments.map((b) => <option key={b.id} value={b.id}>{b.nom} ({b.commune_nom || '—'})</option>)}
-                </select>
-              </label>
+
+              <div className="field">
+                <span className="field-label">Bâtiment (taper pour rechercher ou ajouter)</span>
+                <SearchableCombobox<Batiment>
+                  items={batiments}
+                  value={form.batiment_id ? Number(form.batiment_id) : null}
+                  onChange={(b) => setForm({ ...form, batiment_id: b ? String(b.id) : '' })}
+                  getKey={(b) => b.id}
+                  getLabel={(b) => (b.commune_nom ? `${b.nom} (${b.commune_nom})` : b.nom)}
+                  getSearchText={(b) =>
+                    `${b.nom} ${b.commune_nom || ''} ${b.code_postal || ''} ${b.adresse || ''} ${b.marche_nom || ''}`
+                  }
+                  placeholder="Rechercher un collège, PMS, commune…"
+                  emptyText="Aucun bâtiment trouvé."
+                  onCreateNew={(q) => setBatModal({ open: true, initialNom: q })}
+                  createNewLabel={(q) => (q ? `Ajouter le bâtiment "${q}"` : 'Ajouter un nouveau bâtiment')}
+                  renderOption={(b) => {
+                    const code = getMarcheCodeFromNom(b.marche_nom);
+                    return (
+                      <div>
+                        <div className="combobox-option-top">
+                          <span style={{ fontWeight: 600 }}>{b.nom}</span>
+                          {code ? (
+                            <span className={`badge ${code === 'BC' ? 'blue' : 'purple'}`}>{code}</span>
+                          ) : (
+                            <span className="badge amber">Sans marché</span>
+                          )}
+                        </div>
+                        <div className="combobox-option-sub">
+                          {[b.commune_nom, b.code_postal, b.marche_nom].filter(Boolean).join(' · ') || 'Commune non renseignée'}
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+              </div>
+
+              {selectedFormBatiment && (
+                <div className="bpu-auto-pill">
+                  <span>Ville : <strong>{selectedFormBatiment.commune_nom || 'Non définie'}</strong></span>
+                  {formAutoMarche ? (
+                    <span className={`badge ${formAutoMarche === 'BC' ? 'blue' : 'purple'}`}>
+                      BPU auto : {formAutoMarche} ({selectedFormBatiment.marche_nom})
+                    </span>
+                  ) : (
+                    <span className="badge amber">Marché BPU non défini pour cette ville</span>
+                  )}
+                </div>
+              )}
+
               <div className="grid-2">
                 <label className="field">
                   <span className="field-label">Statut</span>
@@ -232,17 +307,34 @@ export function DeptChantiersPage({
         </div>
       )}
 
+      <BatimentFormModal
+        open={batModal.open}
+        initialNom={batModal.initialNom}
+        communes={communes}
+        marches={marches}
+        onClose={() => setBatModal({ open: false, initialNom: '' })}
+        onCommunesChanged={setCommunes}
+        onSaved={(saved) => {
+          handleBatimentSaved(saved);
+          setForm((prev) => ({ ...prev, batiment_id: String(saved.id) }));
+        }}
+      />
+
       {selectedId !== null && (
         <DeptDevisEditor
           chantierId={selectedId}
           config={config}
           batiments={batiments}
+          communes={communes}
+          marches={marches}
           chantiers={chantiers}
           onClose={() => setSelectedId(null)}
           onNavigateChantier={(chId) => {
             setSelectedId(null);
             onNavigateChantier(chId);
           }}
+          onBatimentSaved={handleBatimentSaved}
+          onCommunesChanged={setCommunes}
           onUpdated={() => {
             load();
             onRefreshCounts();
