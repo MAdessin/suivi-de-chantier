@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { CheckSquare, ExternalLink, FileImage, Paperclip, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { CheckSquare, ExternalLink, FileImage, Paperclip, Plus, Printer, Save, Trash2, Upload, X } from 'lucide-react';
 import {
   deleteAttachment,
   deleteTache,
+  downloadBcAssets,
   getSignedUrl,
   getTache,
   listPiecesJointes,
   updateTache,
   uploadAttachment,
 } from '../api/client';
+import { printTacheDetail } from '../lib/printTaches';
 import { RichMarkdown } from './RichMarkdown';
 import { useToast } from './ToastProvider';
 import type { AppConfig, Chantier, ChecklistItem, PieceJointe, Tache } from '../types';
@@ -39,6 +41,7 @@ export function TacheDetailDrawer({
   const [savingMd, setSavingMd] = useState(false);
   const [newCheckItem, setNewCheckItem] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   const load = async (id: number) => {
     const [t, pjs] = await Promise.all([getTache(id), listPiecesJointes('tache', id)]);
@@ -176,6 +179,24 @@ export function TacheDetailDrawer({
     notify('Tâche supprimée', 'info');
   };
 
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      const assets = await downloadBcAssets().catch(() => null);
+      await printTacheDetail({
+        tache,
+        markdownOverride: draftMd,
+        pieces,
+        pieceUrls: signedUrls,
+        logoBase64: assets?.logo || null,
+      });
+    } catch (err: any) {
+      notify(err?.message || 'Impossible de préparer l’impression', 'error');
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Détail tâche">
@@ -193,6 +214,15 @@ export function TacheDetailDrawer({
               )}
             </div>
             <div className="flex-row">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handlePrint}
+                disabled={printing}
+                title="Imprimer la fiche tâche en A4 portrait"
+              >
+                <Printer size={14} /> {printing ? 'Préparation…' : 'Imprimer A4'}
+              </button>
               <button type="button" className="btn btn-danger btn-sm" onClick={handleDeleteTask} title="Supprimer la tâche" aria-label="Supprimer la tâche">
                 <Trash2 size={14} />
               </button>

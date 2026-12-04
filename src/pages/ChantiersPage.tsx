@@ -9,6 +9,7 @@ import {
   PackagePlus,
   Paperclip,
   Plus,
+  Printer,
   Receipt,
   Sparkles,
   Trash2,
@@ -22,6 +23,7 @@ import {
   createTache,
   deleteAttachment,
   deleteChantier,
+  downloadBcAssets,
   formatDateFr,
   formatEuro,
   getChantierDetail,
@@ -34,6 +36,7 @@ import {
   uploadAttachment,
 } from '../api/client';
 import { JALONS_CHANTIER } from '../lib/domain';
+import { printTachesList } from '../lib/printTaches';
 import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, ChantierDetail, Commande, PieceJointe } from '../types';
 
@@ -78,6 +81,7 @@ export function ChantiersPage({
   const [drawerTab, setDrawerTab] = useState<'commandes' | 'planning' | 'taches' | 'dessins' | 'docs'>('commandes');
   const [creating, setCreating] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [printingTaches, setPrintingTaches] = useState(false);
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOverEtat, setDragOverEtat] = useState<string | null>(null);
   const justDraggedRef = useRef(false);
@@ -237,6 +241,25 @@ export function ChantiersPage({
     await Promise.all([load(), loadDetail(selected.id)]);
     onRefreshCounts();
     notify('Tâche ajoutée');
+  };
+
+  const handlePrintChantierTaches = async () => {
+    if (!selected || selected.taches.length === 0) return;
+    setPrintingTaches(true);
+    try {
+      const assets = await downloadBcAssets().catch(() => null);
+      printTachesList({
+        taches: selected.taches,
+        title: 'Tâches du chantier',
+        subtitle: `${selected.numero ? `${selected.numero} · ` : ''}${selected.designation}`,
+        hideChantierColumn: true,
+        logoBase64: assets?.logo || null,
+      });
+    } catch (err: any) {
+      notify(err?.message || 'Impossible de préparer l’impression', 'error');
+    } finally {
+      setPrintingTaches(false);
+    }
   };
 
   const handleQuickPlan = async (e: React.FormEvent) => {
@@ -1011,7 +1034,16 @@ export function ChantiersPage({
                         onChange={(e) => setQuickTask({ ...quickTask, date_limite: e.target.value })}
                       />
                     </div>
-                    <div style={{ marginTop: 8, textAlign: 'right' }}>
+                    <div className="flex-between" style={{ marginTop: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={handlePrintChantierTaches}
+                        disabled={printingTaches || selected.taches.length === 0}
+                        title="Imprimer les tâches du chantier en A4 portrait"
+                      >
+                        <Printer size={14} /> {printingTaches ? 'Préparation…' : 'Imprimer A4'}
+                      </button>
                       <button type="submit" className="btn btn-sm">+ Ajouter la tâche</button>
                     </div>
                   </form>

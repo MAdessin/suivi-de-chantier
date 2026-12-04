@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileText, Plus, Trash2 } from 'lucide-react';
-import { createTache, deleteTache, formatDateFr, listTaches, updateTache } from '../api/client';
+import { AlertTriangle, CheckCircle2, FileText, Plus, Printer, Trash2 } from 'lucide-react';
+import { createTache, deleteTache, downloadBcAssets, formatDateFr, listTaches, updateTache } from '../api/client';
 import { TacheDetailDrawer } from '../components/TacheDetailDrawer';
 import { useToast } from '../components/ToastProvider';
+import { printTachesList } from '../lib/printTaches';
 import type { AppConfig, Chantier, Tache } from '../types';
 
 interface TachesPageProps {
@@ -31,6 +32,7 @@ export function TachesPage({
   const [showDone, setShowDone] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const [quick, setQuick] = useState({ titre: '', type: 'Devis', chantier_id: '', date_limite: '' });
+  const [printingList, setPrintingList] = useState(false);
 
   const load = async () => {
     const data = await listTaches({
@@ -83,6 +85,31 @@ export function TachesPage({
     notify('Tâche supprimée', 'info');
   };
 
+  const handlePrintList = async () => {
+    setPrintingList(true);
+    try {
+      const filtersSummary: string[] = [];
+      if (statut !== 'Tous') {
+        filtersSummary.push(`Statut : ${statut}`);
+      } else {
+        filtersSummary.push(showDone ? 'Tous statuts (terminées incluses)' : 'Statuts actifs');
+      }
+      if (type !== 'Tous') filtersSummary.push(`Type : ${type}`);
+      if (query.trim()) filtersSummary.push(`Recherche : "${query.trim()}"`);
+
+      const assets = await downloadBcAssets().catch(() => null);
+      printTachesList({
+        taches,
+        filtersSummary,
+        logoBase64: assets?.logo || null,
+      });
+    } catch (err: any) {
+      notify(err?.message || 'Impossible de préparer l’impression', 'error');
+    } finally {
+      setPrintingList(false);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
@@ -92,13 +119,24 @@ export function TachesPage({
             Cliquez sur une tâche pour ouvrir sa page complète (notes, calculs, checklists, photos)
           </p>
         </div>
-        <div className="tabs">
-          <button type="button" className={`tab-btn ${viewMode === 'list' ? 'active' : ''}`} onClick={() => setViewMode('list')}>
-            Liste
+        <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handlePrintList}
+            disabled={printingList || taches.length === 0}
+            title="Imprimer la liste affichée en A4 portrait"
+          >
+            <Printer size={14} /> {printingList ? 'Préparation…' : 'Imprimer A4'}
           </button>
-          <button type="button" className={`tab-btn ${viewMode === 'kanban' ? 'active' : ''}`} onClick={() => setViewMode('kanban')}>
-            Kanban
-          </button>
+          <div className="tabs">
+            <button type="button" className={`tab-btn ${viewMode === 'list' ? 'active' : ''}`} onClick={() => setViewMode('list')}>
+              Liste
+            </button>
+            <button type="button" className={`tab-btn ${viewMode === 'kanban' ? 'active' : ''}`} onClick={() => setViewMode('kanban')}>
+              Kanban
+            </button>
+          </div>
         </div>
       </div>
 
