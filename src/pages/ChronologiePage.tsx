@@ -569,14 +569,25 @@ export function ChronologiePage({
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {chantierBlocks.map(({ chantier, readiness, commandes }) => (
-                    <div key={`${dateKey}-${chantier.id}`} className="chrono-chantier-card">
-                      {renderChantierHeader(chantier, readiness)}
-                      <div className="chrono-cmd-list">
-                        {commandes.map((c) => renderCommandeRow(c, chantier))}
+                  {chantierBlocks.map(({ chantier, readiness, commandes }) => {
+                    const fabCmds = commandes.filter((c) => c.destination === 'Fab');
+                    const poseCmds = commandes.filter((c) => c.destination !== 'Fab');
+                    return (
+                      <div key={`${dateKey}-${chantier.id}`} className="chrono-chantier-card">
+                        {renderChantierHeader(chantier, readiness)}
+                        {destFilter === 'Toutes' ? (
+                          <div className="grid-2">
+                            {renderLotSection('Fabrication (Fab)', readiness.fab, fabCmds, chantier)}
+                            {renderLotSection('Pose / Fourniture', readiness.pose, poseCmds, chantier)}
+                          </div>
+                        ) : destFilter === 'Fab' ? (
+                          renderLotSection('Fabrication (Fab)', readiness.fab, fabCmds, chantier)
+                        ) : (
+                          renderLotSection('Pose / Fourniture', readiness.pose, poseCmds, chantier)
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             );
