@@ -414,6 +414,34 @@ export function computeLotReadiness(commandes: Commande[]): LotReadiness {
   };
 }
 
+export function getChantierChronoDate(
+  readiness: Pick<ChantierReadiness, 'fab' | 'pose'>,
+  destFilter: 'Toutes' | 'Fab' | 'Pose' = 'Toutes'
+): string | null {
+  const lots =
+    destFilter === 'Fab'
+      ? [readiness.fab]
+      : destFilter === 'Pose'
+        ? [readiness.pose]
+        : [readiness.fab, readiness.pose];
+  const activeLots = lots.filter((l) => l.totalCount > 0);
+  if (activeLots.length === 0) return null;
+
+  if (activeLots.some((l) => l.missingDateCount > 0)) {
+    const greenDates = activeLots
+      .filter((l) => l.allGreen && l.greenDate)
+      .map((l) => l.greenDate as string)
+      .sort();
+    return greenDates.length > 0 ? greenDates[greenDates.length - 1] : null;
+  }
+
+  const dates = activeLots
+    .map((l) => (l.allGreen ? l.greenDate : l.expectedGreenDate))
+    .filter((d): d is string => Boolean(d))
+    .sort();
+  return dates.length > 0 ? dates[dates.length - 1] : null;
+}
+
 export function computeChantierReadiness(ch: Chantier): ChantierReadiness {
   const fab = computeLotReadiness(ch.commandes_fab || []);
   const pose = computeLotReadiness(ch.commandes_pose || []);
@@ -432,19 +460,7 @@ export function computeChantierReadiness(ch: Chantier): ChantierReadiness {
     suggestedReason = 'Toutes les commandes Pose sont au vert';
   }
 
-  const pendingDates = [fab.nextPendingDate, pose.nextPendingDate]
-    .filter((d): d is string => Boolean(d))
-    .sort();
-  const greenDates = [fab.greenDate, pose.greenDate]
-    .filter((d): d is string => Boolean(d))
-    .sort();
-
-  const chronoDate =
-    pendingDates.length > 0
-      ? pendingDates[0]
-      : greenDates.length > 0
-        ? greenDates[greenDates.length - 1]
-        : null;
+  const chronoDate = getChantierChronoDate({ fab, pose }, 'Toutes');
 
   return {
     fab,

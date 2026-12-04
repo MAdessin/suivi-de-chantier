@@ -17,6 +17,7 @@ import {
   computeChantierReadiness,
   computeWeekLabel,
   formatShortDateFr,
+  getChantierChronoDate,
   getCommandeChronoDate,
   todayIso,
   type ChantierReadiness,
@@ -187,22 +188,29 @@ export function ChronologiePage({
   const dateGroups = useMemo(() => {
     const byDate = new Map<
       string,
-      Map<number, { chantier: Chantier; readiness: ChantierReadiness; commandes: Commande[] }>
+      Array<{ chantier: Chantier; readiness: ChantierReadiness; commandes: Commande[] }>
     >();
 
     for (const { chantier, readiness, destCommandes } of filteredChantiers) {
-      for (const cmd of destCommandes) {
-        if (quickFilter === 'tbd' && (cmd.meta.isLivree || cmd.date_livraison)) {
-          continue;
-        }
-        const dateKey = getCommandeChronoDate(cmd) || '__TBD__';
-        if (!byDate.has(dateKey)) byDate.set(dateKey, new Map());
-        const chMap = byDate.get(dateKey)!;
-        if (!chMap.has(chantier.id)) {
-          chMap.set(chantier.id, { chantier, readiness, commandes: [] });
-        }
-        chMap.get(chantier.id)!.commandes.push(cmd);
-      }
+      const visibleCommandes =
+        quickFilter === 'tbd'
+          ? destCommandes.filter((cmd) => !cmd.meta.isLivree && !cmd.date_livraison)
+          : destCommandes;
+      if (visibleCommandes.length === 0) continue;
+
+      const dateKey =
+        quickFilter === 'tbd'
+          ? '__TBD__'
+          : getChantierChronoDate(readiness, destFilter) || '__TBD__';
+
+      const sortedCommandes = [...visibleCommandes].sort((a, b) => {
+        const da = getCommandeChronoDate(a) || '9999-12-31';
+        const db = getCommandeChronoDate(b) || '9999-12-31';
+        return sortAsc ? da.localeCompare(db) : db.localeCompare(da);
+      });
+
+      if (!byDate.has(dateKey)) byDate.set(dateKey, []);
+      byDate.get(dateKey)!.push({ chantier, readiness, commandes: sortedCommandes });
     }
 
     const sortedKeys = Array.from(byDate.keys()).sort((a, b) => {
@@ -213,31 +221,30 @@ export function ChronologiePage({
     });
 
     return sortedKeys.map((dateKey) => {
-      const chantierBlocks = Array.from(byDate.get(dateKey)!.values()).sort((a, b) =>
+      const chantierBlocks = byDate.get(dateKey)!.sort((a, b) =>
         (b.chantier.sort_key || '').localeCompare(a.chantier.sort_key || '') ||
         a.chantier.numero.localeCompare(b.chantier.numero)
       );
       const totalCmds = chantierBlocks.reduce((acc, blk) => acc + blk.commandes.length, 0);
       return { dateKey, chantierBlocks, totalCmds };
     });
-  }, [filteredChantiers, sortAsc, quickFilter]);
+  }, [filteredChantiers, destFilter, sortAsc, quickFilter]);
 
   const sortedChantierCards = useMemo(() => {
     return [...filteredChantiers].sort((a, b) => {
-      const aHasTbd = a.destCommandes.some((c) => !c.meta.isLivree && !c.date_livraison);
-      const bHasTbd = b.destCommandes.some((c) => !c.meta.isLivree && !c.date_livraison);
-      if (aHasTbd !== bHasTbd) return aHasTbd ? -1 : 1;
-
-      const da = a.readiness.chronoDate;
-      const db = b.readiness.chronoDate;
+      const da = getChantierChronoDate(a.readiness, destFilter);
+      const db = getChantierChronoDate(b.readiness, destFilter);
       if (!da && !db) {
-        return (b.chantier.sort_key || '').localeCompare(a.chantier.sort_key || '');
+        return (
+          (b.chantier.sort_key || '').localeCompare(a.chantier.sort_key || '') ||
+          a.chantier.numero.localeCompare(b.chantier.numero)
+        );
       }
       if (!da) return -1;
       if (!db) return 1;
       return sortAsc ? da.localeCompare(db) : db.localeCompare(da);
     });
-  }, [filteredChantiers, sortAsc]);
+  }, [filteredChantiers, destFilter, sortAsc]);
 
   const handleChangeChantierEtat = async (ch: Chantier, nextEtat: string) => {
     if (ch.etat === nextEtat) return;
@@ -422,7 +429,7 @@ export function ChronologiePage({
             Chronologie &amp; Statuts chantiers
           </h1>
           <p className="page-subtitle">
-            Commandes par ordre chronologique puis par chantier · dates de passage au vert Fab / Pose et mise à jour du statut
+            Chaque chantier affiché une seule fois à sa dernière date · passage au vert Fab / Pose et mise à jour du statut
           </p>
         </div>
         <div className="header-actions">
@@ -580,15 +587,16 @@ export function ChronologiePage({
           {sortedChantierCards.map(({ chantier, readiness }) => {
             const fabCmds = (chantier.commandes_fab || []).filter((c) => c.statut_livraison !== 'Annulé');
             const poseCmds = (chantier.commandes_pose || []).filter((c) => c.statut_livraison !== 'Annulé');
+            const chronoDate = getChantierChronoDate(readiness, destFilter);
             return (
               <div key={chantier.id} className="chrono-chantier-card">
                 <div className="flex-between" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
                   <div className="flex-row" style={{ gap: 6 }}>
                     <span className={`badge ${ETAT_TONE[chantier.etat] || 'neutral'}`}>{chantier.etat}</span>
                     <span className="text-muted text-sm">
-                      {readiness.chronoDate
-                        ? `Date clé : ${formatShortDateFr(readiness.chronoDate)} (${formatDateFr(readiness.chronoDate)})`
-                        : 'Aucune date renseignée'}
+                      {chronoDate
+                        ? `Dernière date : ${formatShortDateFr(chronoDate)} (${formatDateFr(chronoDate)})`
+                        : 'Dates à déterminer'}
                     </span>
                   </div>
                 </div>
