@@ -348,7 +348,12 @@ export async function getDashboardData(): Promise<DashboardData> {
   const chantiersPretAPoser = actifs.filter((ch) => ch.etat === 'Prêt à Poser');
 
   const chantiersIncomplets = actifs
-    .filter((ch) => (ch.numero === '' || ch.montant_marche === null) && ch.etat !== 'Facturé')
+    .filter(
+      (ch) =>
+        (ch.numero === '' || ch.montant_marche === null) &&
+        ch.etat !== 'Facturé' &&
+        ch.etat !== 'Dessin'
+    )
     .slice(0, 20);
 
   const commandesIncompletes = (throwIfError(cmdIncompleteRes) || [])
@@ -400,7 +405,11 @@ export async function getDashboardData(): Promise<DashboardData> {
 export async function getGlobalSidebarCounts() {
   const today = todayIso();
   const [chRes, cmdRes, tachesRes, archRes, deptRes] = await Promise.all([
-    supabase.from('chantiers').select('id', { count: 'exact', head: true }).eq('statut_archive', 'Actif'),
+    supabase
+      .from('chantiers')
+      .select('id', { count: 'exact', head: true })
+      .eq('statut_archive', 'Actif')
+      .neq('etat', 'Dessin'),
     supabase
       .from('commandes')
       .select('id, date_livraison, statut_livraison, chantiers!left(statut_archive)')
@@ -434,6 +443,7 @@ export async function getGlobalSidebarCounts() {
 export async function listChantiers(opts?: {
   archive?: StatutArchive;
   etat?: string;
+  excludeEtats?: string[];
   q?: string;
 }): Promise<Chantier[]> {
   let req = supabase
@@ -447,6 +457,10 @@ export async function listChantiers(opts?: {
   }
   if (opts?.etat && opts.etat !== 'Tous') {
     req = req.eq('etat', opts.etat);
+  } else if (opts?.excludeEtats?.length) {
+    for (const etat of opts.excludeEtats) {
+      req = req.neq('etat', etat);
+    }
   }
   if (opts?.q?.trim()) {
     const q = opts.q.trim();
@@ -961,10 +975,45 @@ export async function updateTache(id: number, patch: Record<string, any>): Promi
       .from('taches')
       .update(patch)
       .eq('id', id)
-      .select('*, chantiers(numero, designation, statut_archive)')
+      .select('*, chantiers(numero, designation, etat, statut_archive)')
       .single()
   );
-  return enrichTache(row);
+  const enriched = enrichTache(row);
+
+  if (patch.statut === 'Terminé' && row.chantier_id != null) {
+    const ch = extractJoinedChantier(row.chantiers);
+    if (ch && ch.statut_archive === 'Actif' && ch.etat === 'Dessin') {
+      const [tachesRes, cmdRes, planRes] = await Promise.all([
+        supabase
+          .from('taches')
+          .select('id', { count: 'exact', head: true })
+          .eq('chantier_id', row.chantier_id),
+        supabase
+          .from('commandes')
+          .select('id', { count: 'exact', head: true })
+          .eq('chantier_id', row.chantier_id)
+          .neq('statut_livraison', 'Annulé'),
+        supabase
+          .from('planning')
+          .select('id', { count: 'exact', head: true })
+          .eq('chantier_id', row.chantier_id),
+      ]);
+      if (tachesRes.error) throw new Error(tachesRes.error.message);
+      if (cmdRes.error) throw new Error(cmdRes.error.message);
+      if (planRes.error) throw new Error(planRes.error.message);
+
+      if ((tachesRes.count ?? 0) === 1 && (cmdRes.count ?? 0) === 0 && (planRes.count ?? 0) === 0) {
+        await updateChantier(row.chantier_id, { statut_archive: 'Archivé' });
+        return {
+          ...enriched,
+          chantier_archive: 'Archivé',
+          chantier_auto_archived: true,
+        };
+      }
+    }
+  }
+
+  return enriched;
 }
 
 export async function deleteTache(id: number): Promise<void> {

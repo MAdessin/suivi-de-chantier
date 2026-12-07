@@ -1,5 +1,6 @@
 export const ETATS_CHANTIER = [
   'Devis accepté',
+  'Dessin',
   'Commandes passées',
   'Prêt à Fabriquer',
   'Prêt à Poser',

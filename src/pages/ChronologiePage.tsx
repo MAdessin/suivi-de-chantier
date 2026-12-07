@@ -44,6 +44,7 @@ interface EnrichedChantier {
 
 const ETAT_TONE: Record<string, string> = {
   'Devis accepté': 'amber',
+  Dessin: 'purple',
   'Commandes passées': 'blue',
   'Prêt à Fabriquer': 'green',
   'Prêt à Poser': 'blue',

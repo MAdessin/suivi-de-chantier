@@ -103,6 +103,10 @@ export function TacheDetailDrawer({
   const patchField = async (patch: Record<string, any>) => {
     const updated = await updateTache(tache.id, patch);
     setTache(updated);
+    if (updated.chantier_auto_archived) {
+      const label = updated.chantier_designation || updated.chantier_numero || '';
+      notify(`Tâche terminée · Chantier${label ? ` « ${label} »` : ''} archivé automatiquement`);
+    }
     onUpdated();
   };
 

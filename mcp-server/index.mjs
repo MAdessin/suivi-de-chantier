@@ -30,7 +30,7 @@ server.tool(
   'lister_chantiers',
   'Liste les chantiers Modern Alu avec filtrage optionnel par état ou recherche texte.',
   {
-    etat: z.string().optional().describe('Ex: Devis accepté, Commandes passées, Prêt à Fabriquer, Prêt à Poser, En pose, A facturer, Facturé'),
+    etat: z.string().optional().describe('Ex: Devis accepté, Dessin, Commandes passées, Prêt à Fabriquer, Prêt à Poser, En pose, A facturer, Facturé'),
     recherche: z.string().optional().describe('Recherche dans numéro, désignation ou commentaire'),
   },
   async ({ etat, recherche }) => {

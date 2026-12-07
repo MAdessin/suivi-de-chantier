@@ -53,6 +53,7 @@ interface ChantiersPageProps {
 
 const ETAT_TONE: Record<string, string> = {
   'Devis accepté': 'amber',
+  Dessin: 'purple',
   'Commandes passées': 'blue',
   'Prêt à Fabriquer': 'green',
   'Prêt à Poser': 'blue',
@@ -92,6 +93,7 @@ export function ChantiersPage({
     montant_marche: '',
     fourniture_seul: false,
     commentaire: '',
+    createDessinTask: true,
   });
 
   const [quickCmd, setQuickCmd] = useState({ article: '', fournisseur: 'Installux', destination: 'Fab', date_livraison: '' });
@@ -112,6 +114,7 @@ export function ChantiersPage({
     const data = await listChantiers({
       archive: mode === 'archives' ? 'Archivé' : 'Actif',
       etat: etatFilter,
+      excludeEtats: mode === 'actifs' && etatFilter === 'Tous' ? ['Dessin'] : undefined,
       q: query,
     });
     setChantiers(data);
@@ -156,17 +159,40 @@ export function ChantiersPage({
   const handleCreateChantier = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newForm.designation.trim()) return;
+    const { createDessinTask, ...chantierPayload } = newForm;
     const created = await createChantier({
-      ...newForm,
+      ...chantierPayload,
       statut_archive: 'Actif',
-      montant_marche: newForm.montant_marche ? Number(newForm.montant_marche) : null,
+      montant_marche: chantierPayload.montant_marche ? Number(chantierPayload.montant_marche) : null,
     });
+    let createdTask = false;
+    if (chantierPayload.etat === 'Dessin' && createDessinTask) {
+      await createTache({
+        chantier_id: created.id,
+        titre: 'Faire les dessins',
+        type: 'Plans',
+        statut: 'À commencer',
+      });
+      createdTask = true;
+    }
     setCreating(false);
-    setNewForm({ numero: '', designation: '', etat: 'Devis accepté', montant_marche: '', fourniture_seul: false, commentaire: '' });
+    setNewForm({
+      numero: '',
+      designation: '',
+      etat: 'Devis accepté',
+      montant_marche: '',
+      fourniture_seul: false,
+      commentaire: '',
+      createDessinTask: true,
+    });
     await load();
     onRefreshCounts();
     loadDetail(created.id);
-    notify('Chantier créé');
+    notify(
+      createdTask
+        ? 'Chantier créé en Dessin + tâche « Faire les dessins » ajoutée'
+        : 'Chantier créé'
+    );
   };
 
   const updateSelectedField = async (patch: Partial<Chantier>) => {
@@ -390,7 +416,7 @@ export function ChantiersPage({
           onChange={(e) => setQuery(e.target.value)}
         />
         <select className="select" value={etatFilter} onChange={(e) => setEtatFilter(e.target.value)}>
-          <option value="Tous">Tous les états</option>
+          <option value="Tous">{mode === 'actifs' ? 'Tous les états (hors Dessin)' : 'Tous les états'}</option>
           {config.etatsChantier.map((e) => (
             <option key={e} value={e}>{e}</option>
           ))}
@@ -511,7 +537,9 @@ export function ChantiersPage({
         </>
       ) : (
         <div className="kanban-board">
-          {config.etatsChantier.map((etat) => {
+          {config.etatsChantier
+            .filter((etat) => (etatFilter === 'Dessin' ? etat === 'Dessin' : etat !== 'Dessin'))
+            .map((etat) => {
             const cols = chantiers.filter((c) => c.etat === etat);
             const isOver = dragOverEtat === etat && draggingId !== null;
             return (
@@ -630,6 +658,21 @@ export function ChantiersPage({
                   Fourniture seule
                 </label>
               </div>
+              {newForm.etat === 'Dessin' && (
+                <div className="panel" style={{ padding: 10 }}>
+                  <label className="flex-row text-sm" style={{ fontWeight: 600, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={newForm.createDessinTask}
+                      onChange={(e) => setNewForm({ ...newForm, createDessinTask: e.target.checked })}
+                    />
+                    Créer automatiquement la tâche « Faire les dessins » (type Plans)
+                  </label>
+                  <div className="text-muted text-sm" style={{ marginTop: 4 }}>
+                    Le chantier sera suivi depuis Tâches et masqué de la liste Chantiers ainsi que de « À compléter ».
+                  </div>
+                </div>
+              )}
               <label className="field">
                 <span className="field-label">Commentaire</span>
                 <textarea className="textarea" value={newForm.commentaire} onChange={(e) => setNewForm({ ...newForm, commentaire: e.target.value })} />
@@ -1073,9 +1116,17 @@ export function ChantiersPage({
                           value={t.statut}
                           onClick={(e) => e.stopPropagation()}
                           onChange={async (e) => {
-                            await updateTache(t.id, { statut: e.target.value });
-                            await Promise.all([load(), loadDetail(selected.id)]);
-                            onRefreshCounts();
+                            const updated = await updateTache(t.id, { statut: e.target.value });
+                            if (updated.chantier_auto_archived) {
+                              const desig = selected.designation;
+                              setSelected(null);
+                              await load();
+                              onRefreshCounts();
+                              notify(`Tâche terminée · Chantier « ${desig} » archivé automatiquement`);
+                            } else {
+                              await Promise.all([load(), loadDetail(selected.id)]);
+                              onRefreshCounts();
+                            }
                           }}
                         >
                           {config.statutsTache.map((s) => <option key={s} value={s}>{s}</option>)}

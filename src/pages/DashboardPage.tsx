@@ -20,6 +20,7 @@ import {
 } from '../api/client';
 import { CommandeDetailDrawer } from '../components/CommandeDetailDrawer';
 import type { NavTab } from '../components/Layout';
+import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, Commande, DashboardData } from '../types';
 
 interface DashboardPageProps {
@@ -35,12 +36,13 @@ interface DashboardPageProps {
 
 const ETAT_CODES: Record<string, string> = {
   'Devis accepté': '01',
-  'Commandes passées': '02',
-  'Prêt à Fabriquer': '03',
-  'Prêt à Poser': '04',
-  'En pose': '05',
-  'A facturer': '06',
-  Facturé: '07',
+  Dessin: '02',
+  'Commandes passées': '03',
+  'Prêt à Fabriquer': '04',
+  'Prêt à Poser': '05',
+  'En pose': '06',
+  'A facturer': '07',
+  Facturé: '08',
 };
 
 export function DashboardPage({
@@ -53,6 +55,7 @@ export function DashboardPage({
   onOpenNewTache,
   onRefreshCounts,
 }: DashboardPageProps) {
+  const { notify } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedCommande, setSelectedCommande] = useState<Commande | null>(null);
@@ -78,7 +81,11 @@ export function DashboardPage({
   const countByEtat = new Map(data.etatsCounts.map((e) => [e.etat, e.count]));
 
   const markTacheDone = async (id: number) => {
-    await updateTache(id, { statut: 'Terminé' });
+    const updated = await updateTache(id, { statut: 'Terminé' });
+    if (updated.chantier_auto_archived) {
+      const label = updated.chantier_designation || updated.chantier_numero || '';
+      notify(`Tâche terminée · Chantier${label ? ` « ${label} »` : ''} archivé automatiquement`);
+    }
     await load();
     onRefreshCounts();
   };
@@ -124,7 +131,7 @@ export function DashboardPage({
 
       <div className="kpi-strip">
         {etatsChantier
-          .filter((e) => e !== 'Facturé' || (countByEtat.get(e) || 0) > 0)
+          .filter((e) => (e !== 'Facturé' && e !== 'Dessin') || (countByEtat.get(e) || 0) > 0)
           .map((etat) => {
             const count = countByEtat.get(etat) || 0;
             const isActiveFocus = etat === 'Prêt à Fabriquer' && count > 0;

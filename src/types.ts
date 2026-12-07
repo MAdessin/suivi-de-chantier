@@ -94,6 +94,7 @@ export interface Tache {
   checklist_json: ChecklistItem[];
   created_at: string | null;
   en_retard?: boolean;
+  chantier_auto_archived?: boolean;
 }
 
 export type StatutArchive = 'Actif' | 'Archivé';

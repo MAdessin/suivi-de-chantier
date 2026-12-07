@@ -72,7 +72,11 @@ export function TachesPage({
   };
 
   const updateStatus = async (id: number, nextStatut: string) => {
-    await updateTache(id, { statut: nextStatut });
+    const updated = await updateTache(id, { statut: nextStatut });
+    if (updated.chantier_auto_archived) {
+      const label = updated.chantier_designation || updated.chantier_numero || '';
+      notify(`Tâche terminée · Chantier${label ? ` « ${label} »` : ''} archivé automatiquement`);
+    }
     await load();
     onRefreshCounts();
   };
