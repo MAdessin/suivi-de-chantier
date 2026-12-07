@@ -8,10 +8,13 @@ import {
   ETATS_CHANTIER,
   formatPhoneFr,
   FOURNISSEURS,
+  getWeekBoundsIso,
   isCommandeLivree,
   normalizeCommandeMode,
   normalizeFournisseur,
+  parsePlanningBureauMeta,
   PRIORITES_TACHE,
+  sortPlanningItemsForDay,
   STATUTS_DEPT,
   STATUTS_LIVRAISON,
   STATUTS_TACHE,
@@ -116,9 +119,10 @@ function enrichCommande(row: any): Commande {
 }
 
 function enrichPlanning(row: any): PlanningItem {
-  const ch = row.chantiers || null;
+  const ch = extractJoinedChantier(row.chantiers);
   return {
     id: row.id,
+    notion_id: row.notion_id ?? null,
     chantier_id: row.chantier_id ?? null,
     chantier_numero: row.chantier_numero ?? ch?.numero ?? null,
     chantier_designation: row.chantier_designation ?? ch?.designation ?? null,
@@ -131,6 +135,7 @@ function enrichPlanning(row: any): PlanningItem {
     prevenu: Boolean(row.prevenu),
     semaine_label: computeWeekLabel(row.date_debut),
     commentaire: row.commentaire || '',
+    bureauMeta: parsePlanningBureauMeta(row.commentaire, row.notion_id),
   };
 }
 
@@ -294,6 +299,7 @@ export async function deleteAttachment(piece: PieceJointe): Promise<void> {
 // --- Dashboard Cockpit ---
 export async function getDashboardData(): Promise<DashboardData> {
   const today = todayIso();
+  const weekBounds = getWeekBoundsIso();
   const in14 = new Date();
   in14.setDate(in14.getDate() + 14);
   const in14Iso = in14.toISOString().slice(0, 10);
@@ -329,8 +335,11 @@ export async function getDashboardData(): Promise<DashboardData> {
       supabase
         .from('planning')
         .select('*, chantiers(numero, designation, statut_archive)')
+        .or(
+          `date_debut.is.null,date_fin.gte.${weekBounds.mondayIso},date_debut.gte.${weekBounds.mondayIso}`
+        )
         .order('date_debut', { ascending: true, nullsFirst: false })
-        .limit(60),
+        .limit(200),
       supabase
         .from('dept_chantiers')
         .select('id', { count: 'exact', head: true })
@@ -367,12 +376,29 @@ export async function getDashboardData(): Promise<DashboardData> {
     .map(enrichPlanning);
 
   const planningAConfirmer = allPlanning
-    .filter((p) => !p.date_debut || (p.date_debut >= today && !p.prevenu))
+    .filter((p) => p.poste !== 'Bureau' && (!p.date_debut || (p.date_debut >= today && !p.prevenu)))
     .slice(0, 20);
 
   const planningSemaine = allPlanning
-    .filter((p) => p.date_debut && ((p.date_fin && p.date_fin >= today) || p.date_debut >= today))
+    .filter(
+      (p) =>
+        p.poste !== 'Bureau' &&
+        p.date_debut &&
+        ((p.date_fin && p.date_fin >= today) || p.date_debut >= today)
+    )
     .slice(0, 25);
+
+  const rdvBureauSemaine = allPlanning
+    .filter((p) => {
+      if (p.poste !== 'Bureau' || !p.date_debut) return false;
+      const end = p.date_fin || p.date_debut;
+      return p.date_debut <= weekBounds.sundayIso && end >= weekBounds.mondayIso;
+    })
+    .sort((a, b) => {
+      const dCmp = (a.date_debut || '').localeCompare(b.date_debut || '');
+      if (dCmp !== 0) return dCmp;
+      return sortPlanningItemsForDay(a, b);
+    });
 
   const tachesUrgentes = (throwIfError(tachesRes) || [])
     .filter((t: any) => isChantierNonArchive(t.chantiers))
@@ -398,6 +424,8 @@ export async function getDashboardData(): Promise<DashboardData> {
     tachesUrgentes,
     livraisonsProches,
     planningSemaine,
+    rdvBureauSemaine,
+    semaineBureauLabel: weekBounds.label,
   };
 }
 

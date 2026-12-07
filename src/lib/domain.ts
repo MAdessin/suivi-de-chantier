@@ -1,4 +1,4 @@
-import type { Chantier, Commande, CommandeMeta } from '../types';
+import type { Chantier, Commande, CommandeMeta, PlanningBureauMeta, PlanningItem } from '../types';
 
 export const ETATS_CHANTIER = [
   'Devis accepté',
@@ -12,6 +12,8 @@ export const ETATS_CHANTIER = [
 ] as const;
 
 export const DESTINATIONS_COMMANDE = ['Fab', 'Pose', 'Fourniture Seul'] as const;
+
+export const POSTES_PLANNING = ['Fabrication', 'Pose', 'Bureau'] as const;
 
 export const STATUTS_LIVRAISON = [
   'À commander',
@@ -322,6 +324,201 @@ export function computeWeekLabel(dateIso: string | null | undefined): string {
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
   const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
   return `Semaine ${weekNo} - ${d.getUTCFullYear()}`;
+}
+
+function toIsoLocalDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getWeekBoundsIso(refDate = new Date()): {
+  mondayIso: string;
+  sundayIso: string;
+  label: string;
+} {
+  const monday = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+  const day = monday.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  monday.setDate(monday.getDate() + diff);
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const mondayIso = toIsoLocalDate(monday);
+  const sundayIso = toIsoLocalDate(sunday);
+
+  const dUtc = new Date(`${mondayIso}T00:00:00Z`);
+  const dayNum = dUtc.getUTCDay() || 7;
+  dUtc.setUTCDate(dUtc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dUtc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((dUtc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+
+  const fmtStart = monday.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+  const fmtEnd = sunday.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+  return {
+    mondayIso,
+    sundayIso,
+    label: `S${weekNo} · ${fmtStart} – ${fmtEnd}`,
+  };
+}
+
+export function parsePlanningBureauMeta(
+  commentaire: string | null | undefined,
+  notionId?: string | null
+): PlanningBureauMeta {
+  const raw = String(commentaire || '').replace(/\r\n/g, '\n');
+  const lines = raw.split('\n');
+  let isOutlook = Boolean(notionId && String(notionId).startsWith('outlook:'));
+  let allDay = false;
+  let heureDebut: string | null = null;
+  let heureFin: string | null = null;
+  let lieu = '';
+  let organisateur = '';
+  let categories: string[] = [];
+  let calendrier = '';
+  const freeLines: string[] = [];
+
+  let inMetaBlock = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === '[OUTLOOK]') {
+      isOutlook = true;
+      inMetaBlock = true;
+      continue;
+    }
+    if (trimmed === '[RDV]') {
+      inMetaBlock = true;
+      continue;
+    }
+
+    if (inMetaBlock) {
+      if (trimmed === '') {
+        inMetaBlock = false;
+        continue;
+      }
+      const colonIdx = trimmed.indexOf(':');
+      if (colonIdx > 0) {
+        const key = trimmed.slice(0, colonIdx).trim().toLowerCase();
+        const val = trimmed.slice(colonIdx + 1).trim();
+        if (key === 'calendrier') {
+          calendrier = val;
+          continue;
+        }
+        if (key === 'all_day') {
+          allDay = val.toLowerCase() === 'true' || val === '1' || val.toLowerCase() === 'oui';
+          continue;
+        }
+        if (key === 'heure_debut') {
+          heureDebut = val || null;
+          continue;
+        }
+        if (key === 'heure_fin') {
+          heureFin = val || null;
+          continue;
+        }
+        if (key === 'lieu') {
+          lieu = val;
+          continue;
+        }
+        if (key === 'organisateur') {
+          organisateur = val;
+          continue;
+        }
+        if (key === 'categories') {
+          categories = val
+            .split(',')
+            .map((c) => c.trim())
+            .filter(Boolean);
+          continue;
+        }
+      }
+      inMetaBlock = false;
+    }
+
+    if (trimmed || freeLines.length > 0) {
+      freeLines.push(line);
+    }
+  }
+
+  let horaireLabel: string | null = null;
+  if (allDay) {
+    horaireLabel = 'Journée';
+  } else if (heureDebut && heureFin && heureFin !== heureDebut) {
+    horaireLabel = `${heureDebut} – ${heureFin}`;
+  } else if (heureDebut) {
+    horaireLabel = heureDebut;
+  }
+
+  return {
+    isOutlook,
+    allDay,
+    heureDebut,
+    heureFin,
+    horaireLabel,
+    lieu,
+    organisateur,
+    categories,
+    calendrier,
+    notes: freeLines.join('\n').trim(),
+  };
+}
+
+export function formatPlanningBureauCommentaire(input: {
+  allDay?: boolean;
+  heureDebut?: string;
+  heureFin?: string;
+  lieu?: string;
+  notes?: string;
+}): string {
+  const lines = ['[RDV]', `all_day: ${input.allDay ? 'true' : 'false'}`];
+  if (!input.allDay) {
+    if (input.heureDebut?.trim()) lines.push(`heure_debut: ${input.heureDebut.trim()}`);
+    if (input.heureFin?.trim()) lines.push(`heure_fin: ${input.heureFin.trim()}`);
+  }
+  if (input.lieu?.trim()) {
+    lines.push(`lieu: ${input.lieu.trim().replace(/\s+/g, ' ')}`);
+  }
+  const cleanNotes = (input.notes || '').trim();
+  if (cleanNotes) {
+    lines.push('');
+    lines.push(cleanNotes);
+  }
+  return lines.join('\n');
+}
+
+export function getPosteBadgeClass(poste: string): 'purple' | 'blue' | 'amber' | 'neutral' {
+  if (poste === 'Fabrication') return 'purple';
+  if (poste === 'Pose') return 'blue';
+  if (poste === 'Bureau') return 'amber';
+  return 'neutral';
+}
+
+export function getCalendarCategoryTone(cat: string): 'red' | 'green' | 'amber' | 'muted' | 'neutral' {
+  const norm = normalizeSearchText(cat);
+  if (!norm) return 'neutral';
+  if (norm.includes('obligatoire') || norm.includes('important') || norm.includes('urgent')) return 'red';
+  if (norm.includes('non convoque')) return 'muted';
+  if (norm.includes('convoque')) return 'green';
+  return 'amber';
+}
+
+export function sortPlanningItemsForDay(a: PlanningItem, b: PlanningItem): number {
+  const aIsBureau = a.poste === 'Bureau' ? 0 : 1;
+  const bIsBureau = b.poste === 'Bureau' ? 0 : 1;
+  if (aIsBureau !== bIsBureau) return aIsBureau - bIsBureau;
+
+  if (a.poste === 'Bureau' && b.poste === 'Bureau') {
+    const aAllDay = a.bureauMeta?.allDay ? 0 : 1;
+    const bAllDay = b.bureauMeta?.allDay ? 0 : 1;
+    if (aAllDay !== bAllDay) return aAllDay - bAllDay;
+    const aTime = a.bureauMeta?.heureDebut || '99:99';
+    const bTime = b.bureauMeta?.heureDebut || '99:99';
+    if (aTime !== bTime) return aTime.localeCompare(bTime);
+  }
+
+  return a.nom.localeCompare(b.nom, 'fr');
 }
 
 export interface LotReadiness {

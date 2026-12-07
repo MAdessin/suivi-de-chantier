@@ -137,6 +137,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               }}
               onEditBon={(cmd) => setBonModal({ open: true, chantierId: cmd.chantier_id, editing: cmd })}
               onOpenNewTache={() => setQuickTacheOpen(true)}
+              onOpenPlanningBureau={() => navigate('/planning?section=bureau')}
               onRefreshCounts={loadGlobal}
             />
           }

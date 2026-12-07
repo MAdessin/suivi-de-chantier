@@ -382,9 +382,9 @@ server.tool(
 // 10. lister_planning
 server.tool(
   'lister_planning',
-  'Liste les créneaux de planning Fabrication et Pose.',
+  'Liste les créneaux de planning Fabrication, Pose et Bureau.',
   {
-    poste: z.enum(['Fabrication', 'Pose']).optional(),
+    poste: z.enum(['Fabrication', 'Pose', 'Bureau']).optional(),
     personne: z.string().optional(),
   },
   async ({ poste, personne }) => {
@@ -419,12 +419,12 @@ server.tool(
 // 11. creer_planning
 server.tool(
   'creer_planning',
-  'Ajoute un créneau de fabrication ou pose au planning.',
+  'Ajoute un créneau de fabrication, pose ou bureau au planning.',
   {
     chantier_id: z.number().int().optional(),
     numero_chantier: z.string().optional(),
     nom: z.string().optional(),
-    poste: z.enum(['Fabrication', 'Pose']).default('Pose'),
+    poste: z.enum(['Fabrication', 'Pose', 'Bureau']).default('Pose'),
     date_debut: z.string().optional().describe('Format YYYY-MM-DD'),
     date_fin: z.string().optional().describe('Format YYYY-MM-DD'),
     equipe: z.array(z.string()).default([]),

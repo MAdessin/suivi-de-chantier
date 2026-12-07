@@ -167,7 +167,7 @@ app.get('/api/dashboard', (_req, res) => {
       `SELECT p.*, ch.numero AS chantier_numero, ch.designation AS chantier_designation
        FROM planning p
        LEFT JOIN chantiers ch ON ch.id = p.chantier_id
-       WHERE p.date_debut IS NULL OR p.date_debut = '' OR (p.date_debut >= ? AND p.prevenu = 0)
+       WHERE p.poste != 'Bureau' AND (p.date_debut IS NULL OR p.date_debut = '' OR (p.date_debut >= ? AND p.prevenu = 0))
        ORDER BY COALESCE(p.date_debut, '9999-12-31') ASC LIMIT 25`
     )
     .all(today)

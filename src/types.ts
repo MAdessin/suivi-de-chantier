@@ -44,20 +44,35 @@ export interface Commande {
   meta: CommandeMeta;
 }
 
+export interface PlanningBureauMeta {
+  isOutlook: boolean;
+  allDay: boolean;
+  heureDebut: string | null;
+  heureFin: string | null;
+  horaireLabel: string | null;
+  lieu: string;
+  organisateur: string;
+  categories: string[];
+  calendrier: string;
+  notes: string;
+}
+
 export interface PlanningItem {
   id: number;
+  notion_id?: string | null;
   chantier_id: number | null;
   chantier_numero?: string | null;
   chantier_designation?: string | null;
   chantier_etat?: string | null;
   nom: string;
-  poste: 'Fabrication' | 'Pose' | string;
+  poste: 'Fabrication' | 'Pose' | 'Bureau' | string;
   equipe: string[];
   date_debut: string | null;
   date_fin: string | null;
   prevenu: boolean;
   semaine_label: string;
   commentaire: string;
+  bureauMeta?: PlanningBureauMeta;
 }
 
 export interface ChecklistItem {
@@ -273,6 +288,8 @@ export interface DashboardData {
   tachesUrgentes: Tache[];
   livraisonsProches: Commande[];
   planningSemaine: PlanningItem[];
+  rdvBureauSemaine: PlanningItem[];
+  semaineBureauLabel: string;
 }
 
 export interface OrderAssets {

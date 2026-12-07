@@ -35,7 +35,7 @@ import {
   updateTache,
   uploadAttachment,
 } from '../api/client';
-import { JALONS_CHANTIER } from '../lib/domain';
+import { getPosteBadgeClass, JALONS_CHANTIER } from '../lib/domain';
 import { printTachesList } from '../lib/printTaches';
 import { useToast } from '../components/ToastProvider';
 import type { AppConfig, Chantier, ChantierDetail, Commande, PieceJointe } from '../types';
@@ -98,7 +98,7 @@ export function ChantiersPage({
 
   const [quickCmd, setQuickCmd] = useState({ article: '', fournisseur: 'Installux', destination: 'Fab', date_livraison: '' });
   const [quickTask, setQuickTask] = useState({ titre: '', type: 'Plans', date_limite: '' });
-  const [quickPlan, setQuickPlan] = useState<{ open: boolean; poste: 'Fabrication' | 'Pose'; date_debut: string; date_fin: string; equipe: string[] }>({
+  const [quickPlan, setQuickPlan] = useState<{ open: boolean; poste: 'Fabrication' | 'Pose' | 'Bureau'; date_debut: string; date_fin: string; equipe: string[] }>({
     open: false,
     poste: 'Pose',
     date_debut: '',
@@ -296,7 +296,8 @@ export function ChantiersPage({
       poste: quickPlan.poste,
       date_debut: quickPlan.date_debut || null,
       date_fin: quickPlan.date_fin || quickPlan.date_debut || null,
-      equipe: quickPlan.equipe,
+      equipe: quickPlan.poste === 'Bureau' ? [] : quickPlan.equipe,
+      prevenu: quickPlan.poste === 'Bureau',
     });
     setQuickPlan({ open: false, poste: 'Pose', date_debut: '', date_fin: '', equipe: [] });
     await Promise.all([load(), loadDetail(selected.id)]);
@@ -984,10 +985,11 @@ export function ChantiersPage({
                         <select
                           className="select"
                           value={quickPlan.poste}
-                          onChange={(e) => setQuickPlan({ ...quickPlan, poste: e.target.value as 'Fabrication' | 'Pose' })}
+                          onChange={(e) => setQuickPlan({ ...quickPlan, poste: e.target.value as 'Fabrication' | 'Pose' | 'Bureau' })}
                         >
                           <option value="Fabrication">Fabrication</option>
                           <option value="Pose">Pose</option>
+                          <option value="Bureau">Bureau</option>
                         </select>
                         <input className="input" type="date" value={quickPlan.date_debut} onChange={(e) => setQuickPlan({ ...quickPlan, date_debut: e.target.value })} />
                         <input className="input" type="date" value={quickPlan.date_fin} onChange={(e) => setQuickPlan({ ...quickPlan, date_fin: e.target.value })} />
@@ -1026,27 +1028,41 @@ export function ChantiersPage({
                       <div key={p.id} className="panel" style={{ padding: 10 }}>
                         <div className="flex-between">
                           <div>
-                            <span className={`badge ${p.poste === 'Fabrication' ? 'purple' : 'blue'}`} style={{ marginRight: 6 }}>
+                            <span className={`badge ${getPosteBadgeClass(p.poste)}`} style={{ marginRight: 6 }}>
                               {p.poste}
                             </span>
                             <strong className="tabular">{formatDateFr(p.date_debut)}{p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : ''}</strong>
+                            {p.poste === 'Bureau' && p.bureauMeta?.horaireLabel && (
+                              <span className="badge neutral" style={{ marginLeft: 6 }}>
+                                {p.bureauMeta.horaireLabel}
+                              </span>
+                            )}
                             <span className="text-muted text-sm"> ({p.semaine_label})</span>
                           </div>
-                          <label className="flex-row text-sm">
-                            <input
-                              type="checkbox"
-                              checked={p.prevenu}
-                              onChange={async () => {
-                                await updatePlanning(p.id, { prevenu: !p.prevenu });
-                                loadDetail(selected.id);
-                              }}
-                            />
-                            Prévenu
-                          </label>
+                          {p.poste !== 'Bureau' && (
+                            <label className="flex-row text-sm">
+                              <input
+                                type="checkbox"
+                                checked={p.prevenu}
+                                onChange={async () => {
+                                  await updatePlanning(p.id, { prevenu: !p.prevenu });
+                                  loadDetail(selected.id);
+                                }}
+                              />
+                              Prévenu
+                            </label>
+                          )}
                         </div>
-                        <div className="text-muted text-sm" style={{ marginTop: 4 }}>
-                          Équipe : {p.equipe.join(', ') || 'Non assignée'}
-                        </div>
+                        {p.poste === 'Bureau' ? (
+                          <div className="text-muted text-sm" style={{ marginTop: 4 }}>
+                            {p.nom}
+                            {p.bureauMeta?.lieu ? ` · ${p.bureauMeta.lieu}` : ''}
+                          </div>
+                        ) : (
+                          <div className="text-muted text-sm" style={{ marginTop: 4 }}>
+                            Équipe : {p.equipe.join(', ') || 'Non assignée'}
+                          </div>
+                        )}
                       </div>
                     ))
                   )}

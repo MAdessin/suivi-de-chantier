@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Briefcase,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
+  Clock,
   FileText,
   HardHat,
+  MapPin,
   Package,
   Plus,
   Truck,
@@ -21,6 +24,7 @@ import {
 import { CommandeDetailDrawer } from '../components/CommandeDetailDrawer';
 import type { NavTab } from '../components/Layout';
 import { useToast } from '../components/ToastProvider';
+import { getCalendarCategoryTone, getPosteBadgeClass } from '../lib/domain';
 import type { AppConfig, Chantier, Commande, DashboardData } from '../types';
 
 interface DashboardPageProps {
@@ -31,6 +35,7 @@ interface DashboardPageProps {
   onFilterChantierEtat: (etat: string) => void;
   onEditBon: (cmd: Commande) => void;
   onOpenNewTache?: () => void;
+  onOpenPlanningBureau?: () => void;
   onRefreshCounts: () => void;
 }
 
@@ -53,6 +58,7 @@ export function DashboardPage({
   onFilterChantierEtat,
   onEditBon,
   onOpenNewTache,
+  onOpenPlanningBureau,
   onRefreshCounts,
 }: DashboardPageProps) {
   const { notify } = useToast();
@@ -439,12 +445,91 @@ export function DashboardPage({
           )}
         </section>
 
-        {/* Planning à venir */}
+        {/* Rendez-vous Bureau · Semaine */}
+        <section className="panel">
+          <div className="panel-head">
+            <h2>
+              <Briefcase size={16} />
+              Rendez-vous Bureau · {data.semaineBureauLabel} ({data.rdvBureauSemaine.length})
+            </h2>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => (onOpenPlanningBureau ? onOpenPlanningBureau() : onNavigate('planning'))}
+            >
+              Planning Bureau
+            </button>
+          </div>
+          {data.rdvBureauSemaine.length === 0 ? (
+            <div className="empty-state">Aucun rendez-vous Bureau cette semaine.</div>
+          ) : (
+            <div className="sheet-list">
+              {data.rdvBureauSemaine.map((p) => {
+                const meta = p.bureauMeta;
+                const startDate = p.date_debut || '';
+                const endDate = p.date_fin || startDate;
+                const isToday = Boolean(startDate && startDate <= data.today && endDate >= data.today);
+                const isPast = Boolean(endDate && endDate < data.today);
+                const dayLabel = startDate
+                  ? new Date(`${startDate}T00:00:00`).toLocaleDateString('fr-FR', {
+                      weekday: 'short',
+                      day: '2-digit',
+                      month: 'short',
+                    })
+                  : 'Sans date';
+                const rangeSuffix =
+                  p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : '';
+
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`sheet-row sheet-row-action cockpit-bureau-row ${isPast ? 'is-past' : ''}`}
+                    onClick={() => (onOpenPlanningBureau ? onOpenPlanningBureau() : onNavigate('planning'))}
+                  >
+                    <div className="sheet-row-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                      <div className="flex-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                        <span className="bureau-time" style={{ textTransform: 'capitalize' }}>
+                          {dayLabel}
+                          {rangeSuffix}
+                        </span>
+                        {meta?.horaireLabel && (
+                          <span className="badge amber">
+                            <Clock size={11} />
+                            {meta.horaireLabel}
+                          </span>
+                        )}
+                        {isToday && <span className="badge accent-pill">Aujourd’hui</span>}
+                        {meta?.categories.map((cat) => (
+                          <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
+                            {cat}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                        {p.chantier_numero && <span className="num-badge">{p.chantier_numero}</span>}
+                        <strong style={{ textAlign: 'left' }}>{p.nom}</strong>
+                      </div>
+                      {meta?.lieu && (
+                        <div className="bureau-meta-line text-muted text-sm">
+                          <MapPin size={12} />
+                          <span>{meta.lieu}</span>
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Planning Fab & Pose à venir */}
         <section className="panel">
           <div className="panel-head">
             <h2>
               <CalendarDays size={16} />
-              Planning à venir ({data.planningSemaine.length})
+              Planning Fab &amp; Pose à venir ({data.planningSemaine.length})
             </h2>
             <button type="button" className="btn btn-sm" onClick={() => onNavigate('planning')}>
               Planning complet
@@ -452,7 +537,7 @@ export function DashboardPage({
           </div>
           <div className="table-wrap">
             {data.planningSemaine.length === 0 ? (
-              <div className="empty-state">Aucun créneau planifié à venir.</div>
+              <div className="empty-state">Aucun créneau Fab &amp; Pose planifié à venir.</div>
             ) : (
               <table className="data-table">
                 <thead>
@@ -471,7 +556,7 @@ export function DashboardPage({
                         <div style={{ fontWeight: 600 }}>{p.nom}</div>
                         <div className="text-muted text-sm">{p.semaine_label}</div>
                         <div className="flex-row inline-show-sm" style={{ flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                          <span className={`badge ${p.poste === 'Fabrication' ? 'purple' : 'blue'}`}>{p.poste}</span>
+                          <span className={`badge ${getPosteBadgeClass(p.poste)}`}>{p.poste}</span>
                           <span className="tabular text-sm">
                             {formatDateFr(p.date_debut)}
                             {p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : ''}
@@ -480,7 +565,7 @@ export function DashboardPage({
                         </div>
                       </td>
                       <td className="col-hide-sm">
-                        <span className={`badge ${p.poste === 'Fabrication' ? 'purple' : 'blue'}`}>{p.poste}</span>
+                        <span className={`badge ${getPosteBadgeClass(p.poste)}`}>{p.poste}</span>
                       </td>
                       <td className="tabular text-sm col-hide-sm">
                         {formatDateFr(p.date_debut)}
