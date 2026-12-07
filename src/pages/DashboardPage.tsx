@@ -10,6 +10,7 @@ import {
   HardHat,
   MapPin,
   Package,
+  Paperclip,
   Plus,
   Truck,
   Wrench,
@@ -21,11 +22,12 @@ import {
   updatePlanning,
   updateTache,
 } from '../api/client';
+import { BureauRdvDetailModal } from '../components/BureauRdvDetailModal';
 import { CommandeDetailDrawer } from '../components/CommandeDetailDrawer';
 import type { NavTab } from '../components/Layout';
 import { useToast } from '../components/ToastProvider';
 import { getCalendarCategoryTone, getPosteBadgeClass } from '../lib/domain';
-import type { AppConfig, Chantier, Commande, DashboardData } from '../types';
+import type { AppConfig, Chantier, Commande, DashboardData, PlanningItem } from '../types';
 
 interface DashboardPageProps {
   config: AppConfig;
@@ -65,6 +67,7 @@ export function DashboardPage({
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedCommande, setSelectedCommande] = useState<Commande | null>(null);
+  const [selectedBureauRdv, setSelectedBureauRdv] = useState<PlanningItem | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -485,9 +488,9 @@ export function DashboardPage({
                     key={p.id}
                     type="button"
                     className={`sheet-row sheet-row-action cockpit-bureau-row ${isPast ? 'is-past' : ''}`}
-                    onClick={() => (onOpenPlanningBureau ? onOpenPlanningBureau() : onNavigate('planning'))}
+                    onClick={() => setSelectedBureauRdv(p)}
                   >
-                    <div className="sheet-row-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                    <div className="sheet-row-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4, width: '100%' }}>
                       <div className="flex-row" style={{ flexWrap: 'wrap', gap: 6 }}>
                         <span className="bureau-time" style={{ textTransform: 'capitalize' }}>
                           {dayLabel}
@@ -505,6 +508,12 @@ export function DashboardPage({
                             {cat}
                           </span>
                         ))}
+                        {meta && meta.piecesJointes.length > 0 && (
+                          <span className="badge neutral">
+                            <Paperclip size={11} />
+                            {meta.piecesJointes.length} PJ
+                          </span>
+                        )}
                       </div>
                       <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
                         {p.chantier_numero && <span className="num-badge">{p.chantier_numero}</span>}
@@ -512,8 +521,13 @@ export function DashboardPage({
                       </div>
                       {meta?.lieu && (
                         <div className="bureau-meta-line text-muted text-sm">
-                          <MapPin size={12} />
+                          <MapPin size={12} style={{ flexShrink: 0, marginTop: 2 }} />
                           <span>{meta.lieu}</span>
+                        </div>
+                      )}
+                      {meta?.notes && (
+                        <div className="bureau-notes-preview is-compact" style={{ textAlign: 'left' }}>
+                          {meta.notes}
                         </div>
                       )}
                     </div>
@@ -600,6 +614,14 @@ export function DashboardPage({
         }}
         onEditBon={onEditBon}
         onNavigateChantier={(chId) => onNavigate('chantiers', chId)}
+      />
+
+      <BureauRdvDetailModal
+        item={selectedBureauRdv}
+        chantiers={chantiers}
+        onClose={() => setSelectedBureauRdv(null)}
+        onUpdated={load}
+        onOpenPlanningBureau={() => (onOpenPlanningBureau ? onOpenPlanningBureau() : onNavigate('planning'))}
       />
     </div>
   );

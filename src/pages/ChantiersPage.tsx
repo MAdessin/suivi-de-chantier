@@ -1054,9 +1054,19 @@ export function ChantiersPage({
                           )}
                         </div>
                         {p.poste === 'Bureau' ? (
-                          <div className="text-muted text-sm" style={{ marginTop: 4 }}>
-                            {p.nom}
-                            {p.bureauMeta?.lieu ? ` · ${p.bureauMeta.lieu}` : ''}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                            <div className="text-sm" style={{ fontWeight: 600 }}>{p.nom}</div>
+                            {p.bureauMeta?.lieu && (
+                              <div className="text-muted text-sm">{p.bureauMeta.lieu}</div>
+                            )}
+                            {p.bureauMeta?.notes && (
+                              <div className="bureau-notes-preview is-compact">{p.bureauMeta.notes}</div>
+                            )}
+                            {p.bureauMeta && p.bureauMeta.piecesJointes.length > 0 && (
+                              <div className="text-muted text-sm">
+                                PJ : {p.bureauMeta.piecesJointes.join(', ')}
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div className="text-muted text-sm" style={{ marginTop: 4 }}>

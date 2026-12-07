@@ -377,6 +377,7 @@ export function parsePlanningBureauMeta(
   let lieu = '';
   let organisateur = '';
   let categories: string[] = [];
+  let piecesJointes: string[] = [];
   let calendrier = '';
   const freeLines: string[] = [];
 
@@ -433,6 +434,13 @@ export function parsePlanningBureauMeta(
             .filter(Boolean);
           continue;
         }
+        if (key === 'pieces_jointes') {
+          piecesJointes = val
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean);
+          continue;
+        }
       }
       inMetaBlock = false;
     }
@@ -444,9 +452,9 @@ export function parsePlanningBureauMeta(
 
   let horaireLabel: string | null = null;
   if (allDay) {
-    horaireLabel = 'Journée';
+    horaireLabel = 'Journée entière';
   } else if (heureDebut && heureFin && heureFin !== heureDebut) {
-    horaireLabel = `${heureDebut} – ${heureFin}`;
+    horaireLabel = `${heureDebut} → ${heureFin}`;
   } else if (heureDebut) {
     horaireLabel = heureDebut;
   }
@@ -460,6 +468,7 @@ export function parsePlanningBureauMeta(
     lieu,
     organisateur,
     categories,
+    piecesJointes,
     calendrier,
     notes: freeLines.join('\n').trim(),
   };

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   MapPin,
+  Paperclip,
   Plus,
   Search,
   Trash2,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { createPlanning, deletePlanning, formatDateFr, listPlanning, updatePlanning } from '../api/client';
+import { BureauRdvDetailModal } from '../components/BureauRdvDetailModal';
 import { useToast } from '../components/ToastProvider';
 import {
   formatPlanningBureauCommentaire,
@@ -31,6 +33,7 @@ interface PlanningPageProps {
 }
 
 type PlanningSection = 'terrain' | 'bureau' | 'all';
+type PosteSelectValue = 'all' | 'terrain' | 'Fabrication' | 'Pose' | 'bureau';
 
 function parseSectionParam(raw: string | null): PlanningSection {
   if (raw === 'terrain' || raw === 'bureau' || raw === 'all') return raw;
@@ -59,9 +62,8 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
   const [weekMonday, setWeekMonday] = useState<Date>(() => getMonday(new Date()));
   const [terrainPoste, setTerrainPoste] = useState<'Tous' | 'Fabrication' | 'Pose'>('Tous');
   const [personne, setPersonne] = useState('Tous');
-  const [bureauQuery, setBureauQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<PlanningItem | null>(null);
-  const [linkChantierId, setLinkChantierId] = useState<string>('');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({
     chantier_id: '',
@@ -98,6 +100,33 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     setSearchParams(params, { replace: true });
   };
 
+  const posteSelectValue: PosteSelectValue = useMemo(() => {
+    if (section === 'bureau') return 'bureau';
+    if (section === 'all') return 'all';
+    if (terrainPoste === 'Fabrication') return 'Fabrication';
+    if (terrainPoste === 'Pose') return 'Pose';
+    return 'terrain';
+  }, [section, terrainPoste]);
+
+  const handlePosteSelectChange = (value: PosteSelectValue) => {
+    if (value === 'bureau') {
+      setSection('bureau');
+      return;
+    }
+    if (value === 'all') {
+      setTerrainPoste('Tous');
+      setSection('all');
+      return;
+    }
+    if (value === 'terrain') {
+      setTerrainPoste('Tous');
+      setSection('terrain');
+      return;
+    }
+    setTerrainPoste(value);
+    setSection('terrain');
+  };
+
   const openCreateModal = () => {
     setForm({
       chantier_id: '',
@@ -114,11 +143,6 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
       notes: '',
     });
     setCreating(true);
-  };
-
-  const openDetailModal = (item: PlanningItem) => {
-    setSelectedItem(item);
-    setLinkChantierId(item.chantier_id ? String(item.chantier_id) : '');
   };
 
   const counts = useMemo(() => {
@@ -147,32 +171,32 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
       }
 
       if ((section === 'terrain' || section === 'all') && personne !== 'Tous') {
-        if (isBureau) {
-          if (section === 'terrain') return false;
-          return false;
-        }
+        if (isBureau) return false;
         if (!item.equipe.includes(personne)) return false;
       }
 
-      if (section === 'bureau' && bureauQuery.trim()) {
+      if (searchQuery.trim()) {
         const meta = item.bureauMeta;
         const haystack = [
           item.nom,
+          item.poste,
           item.chantier_numero,
           item.chantier_designation,
+          item.equipe.join(' '),
           meta?.lieu,
           meta?.organisateur,
           meta?.categories.join(' '),
+          meta?.piecesJointes.join(' '),
           meta?.notes,
         ]
           .filter(Boolean)
           .join(' ');
-        if (!matchesSearchTokens(haystack, bureauQuery)) return false;
+        if (!matchesSearchTokens(haystack, searchQuery)) return false;
       }
 
       return true;
     });
-  }, [allItems, section, terrainPoste, personne, bureauQuery]);
+  }, [allItems, section, terrainPoste, personne, searchQuery]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, PlanningItem[]>();
@@ -262,16 +286,6 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     notify(isBureau ? 'Rendez-vous Bureau enregistré' : 'Créneau planifié');
   };
 
-  const handleSaveLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedItem) return;
-    const nextChantierId = linkChantierId ? Number(linkChantierId) : null;
-    const updated = await updatePlanning(selectedItem.id, { chantier_id: nextChantierId });
-    setSelectedItem(updated);
-    await load();
-    notify('Lien chantier mis à jour');
-  };
-
   const shiftWeek = (deltaDays: number) => {
     const next = new Date(weekMonday);
     next.setDate(next.getDate() + deltaDays);
@@ -285,13 +299,13 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
         <div
           key={r.id}
           className="week-card week-card-bureau clickable"
-          onClick={() => openDetailModal(r)}
+          onClick={() => setSelectedItem(r)}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              openDetailModal(r);
+              setSelectedItem(r);
             }
           }}
         >
@@ -315,22 +329,29 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
           </div>
           {meta?.lieu && (
             <div className="bureau-meta-line text-muted text-sm">
-              <MapPin size={12} />
+              <MapPin size={12} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>{meta.lieu}</span>
             </div>
           )}
-          {meta && meta.categories.length > 0 && (
+          {meta?.notes && <div className="bureau-notes-preview">{meta.notes}</div>}
+          {meta && (meta.categories.length > 0 || meta.piecesJointes.length > 0) && (
             <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
               {meta.categories.map((cat) => (
                 <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
                   {cat}
                 </span>
               ))}
+              {meta.piecesJointes.length > 0 && (
+                <span className="badge neutral" title={meta.piecesJointes.join(', ')}>
+                  <Paperclip size={11} />
+                  {meta.piecesJointes.length} PJ
+                </span>
+              )}
             </div>
           )}
           {meta?.organisateur && (
             <div className="bureau-meta-line text-muted text-sm" title={`Organisateur : ${meta.organisateur}`}>
-              <User size={11} />
+              <User size={11} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>{meta.organisateur}</span>
             </div>
           )}
@@ -429,17 +450,18 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
       </div>
 
       <div className="filters-bar">
-        {section === 'terrain' && (
-          <select
-            className="select"
-            value={terrainPoste}
-            onChange={(e) => setTerrainPoste(e.target.value as 'Tous' | 'Fabrication' | 'Pose')}
-          >
-            <option value="Tous">Fabrication + Pose</option>
-            <option value="Fabrication">Fabrication</option>
-            <option value="Pose">Pose</option>
-          </select>
-        )}
+        <select
+          className="select"
+          aria-label="Filtrer par poste"
+          value={posteSelectValue}
+          onChange={(e) => handlePosteSelectChange(e.target.value as PosteSelectValue)}
+        >
+          <option value="all">Tous les postes</option>
+          <option value="terrain">Fabrication + Pose</option>
+          <option value="Fabrication">Fabrication</option>
+          <option value="Pose">Pose</option>
+          <option value="bureau">Bureau (RDV)</option>
+        </select>
 
         {(section === 'terrain' || section === 'all') && (
           <select className="select" value={personne} onChange={(e) => setPersonne(e.target.value)}>
@@ -452,23 +474,22 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
           </select>
         )}
 
-        {section === 'bureau' && (
-          <>
-            <div className="search-field" style={{ minWidth: 240 }}>
-              <Search size={14} className="text-muted" />
-              <input
-                className="input"
-                placeholder="Rechercher objet, lieu, catégorie…"
-                value={bureauQuery}
-                onChange={(e) => setBureauQuery(e.target.value)}
-              />
-            </div>
-            {counts.hasOutlook && (
-              <span className="badge green">
-                <Briefcase size={12} /> Synchronisé Outlook
-              </span>
-            )}
-          </>
+        {(section === 'bureau' || section === 'all') && (
+          <div className="search-field" style={{ minWidth: 220 }}>
+            <Search size={14} className="text-muted" />
+            <input
+              className="input"
+              placeholder="Rechercher objet, lieu, description…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+        )}
+
+        {section === 'bureau' && counts.hasOutlook && (
+          <span className="badge green">
+            <Briefcase size={12} /> Synchronisé Outlook
+          </span>
         )}
 
         {viewMode === 'week' && (
@@ -544,7 +565,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                       <thead>
                         <tr>
                           <th>Date &amp; Horaire</th>
-                          <th>Rendez-vous</th>
+                          <th>Rendez-vous &amp; Description</th>
                           <th>Lieu</th>
                           <th>Catégories &amp; Organisateur</th>
                           <th>Chantier</th>
@@ -555,21 +576,35 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                         {rows.map((r) => {
                           const meta = r.bureauMeta;
                           return (
-                            <tr key={r.id} className="clickable" onClick={() => openDetailModal(r)}>
-                              <td className="tabular" style={{ whiteSpace: 'nowrap' }}>
+                            <tr key={r.id} className="clickable" onClick={() => setSelectedItem(r)}>
+                              <td className="tabular" style={{ whiteSpace: 'nowrap', verticalAlign: 'top' }}>
                                 <div>
                                   {formatDateFr(r.date_debut)}
                                   {r.date_fin && r.date_fin !== r.date_debut ? ` → ${formatDateFr(r.date_fin)}` : ''}
                                 </div>
                                 {meta?.horaireLabel && (
-                                  <div className="text-muted text-sm">{meta.horaireLabel}</div>
+                                  <div className="badge amber" style={{ marginTop: 4 }}>
+                                    <Clock size={11} />
+                                    {meta.horaireLabel}
+                                  </div>
                                 )}
                               </td>
-                              <td>
+                              <td style={{ maxWidth: 420 }}>
                                 <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
                                   <strong>{r.nom}</strong>
                                   {meta?.isOutlook && <span className="badge neutral">Outlook</span>}
+                                  {meta && meta.piecesJointes.length > 0 && (
+                                    <span className="badge neutral" title={meta.piecesJointes.join(', ')}>
+                                      <Paperclip size={11} />
+                                      {meta.piecesJointes.length} PJ
+                                    </span>
+                                  )}
                                 </div>
+                                {meta?.notes && (
+                                  <div className="bureau-notes-preview" style={{ marginTop: 6 }}>
+                                    {meta.notes}
+                                  </div>
+                                )}
                               </td>
                               <td className="text-sm">{meta?.lieu || <span className="text-muted">—</span>}</td>
                               <td>
@@ -635,7 +670,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                             <tr
                               key={r.id}
                               className={isBureau ? 'clickable' : undefined}
-                              onClick={isBureau ? () => openDetailModal(r) : undefined}
+                              onClick={isBureau ? () => setSelectedItem(r) : undefined}
                             >
                               <td>
                                 {r.chantier_numero && (
@@ -645,9 +680,21 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                                 )}
                                 <strong>{r.nom}</strong>
                                 {isBureau && meta?.horaireLabel && (
-                                  <span className="badge neutral" style={{ marginLeft: 8 }}>
+                                  <span className="badge amber" style={{ marginLeft: 8 }}>
+                                    <Clock size={11} />
                                     {meta.horaireLabel}
                                   </span>
+                                )}
+                                {isBureau && meta && meta.piecesJointes.length > 0 && (
+                                  <span className="badge neutral" style={{ marginLeft: 6 }}>
+                                    <Paperclip size={11} />
+                                    {meta.piecesJointes.length} PJ
+                                  </span>
+                                )}
+                                {isBureau && meta?.notes && (
+                                  <div className="bureau-notes-preview is-compact" style={{ marginTop: 6 }}>
+                                    {meta.notes}
+                                  </div>
                                 )}
                               </td>
                               <td>
@@ -686,7 +733,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                               </td>
                               <td onClick={(e) => e.stopPropagation()}>
                                 {isBureau ? (
-                                  <span className="badge neutral">{meta?.isOutlook ? 'Outlook' : 'RDV'}</span>
+                                  <span className="text-muted">—</span>
                                 ) : (
                                   <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
                                     <input
@@ -846,7 +893,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                     />
                   </label>
                   <label className="field">
-                    <span className="field-label">Notes</span>
+                    <span className="field-label">Notes / Description</span>
                     <textarea
                       className="input"
                       rows={3}
@@ -905,111 +952,12 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
         </div>
       )}
 
-      {selectedItem && (
-        <div className="modal-backdrop" onClick={() => setSelectedItem(null)}>
-          <form className="modal-box" onClick={(e) => e.stopPropagation()} onSubmit={handleSaveLink}>
-            <div className="modal-head">
-              <div className="flex-row" style={{ gap: 8 }}>
-                <span className="badge amber">Bureau</span>
-                {selectedItem.bureauMeta?.isOutlook && <span className="badge neutral">Synchronisé Outlook</span>}
-              </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedItem(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 18 }}>{selectedItem.nom}</h2>
-
-              <div className="flex-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-                <span className="badge neutral tabular">
-                  <CalendarDays size={12} />
-                  {formatDateFr(selectedItem.date_debut)}
-                  {selectedItem.date_fin && selectedItem.date_fin !== selectedItem.date_debut
-                    ? ` → ${formatDateFr(selectedItem.date_fin)}`
-                    : ''}
-                </span>
-                {selectedItem.bureauMeta?.horaireLabel && (
-                  <span className="badge amber tabular">
-                    <Clock size={12} />
-                    {selectedItem.bureauMeta.horaireLabel}
-                  </span>
-                )}
-              </div>
-
-              {selectedItem.bureauMeta?.lieu && (
-                <div className="bureau-meta-line text-sm">
-                  <MapPin size={14} />
-                  <span>{selectedItem.bureauMeta.lieu}</span>
-                </div>
-              )}
-
-              {selectedItem.bureauMeta?.organisateur && (
-                <div className="bureau-meta-line text-sm text-muted">
-                  <User size={14} />
-                  <span>Organisateur : {selectedItem.bureauMeta.organisateur}</span>
-                </div>
-              )}
-
-              {selectedItem.bureauMeta && selectedItem.bureauMeta.categories.length > 0 && (
-                <div className="flex-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                  {selectedItem.bureauMeta.categories.map((cat) => (
-                    <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
-                      {cat}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {selectedItem.bureauMeta?.notes && (
-                <div className="panel" style={{ padding: 10, whiteSpace: 'pre-wrap', fontSize: 13 }}>
-                  {selectedItem.bureauMeta.notes}
-                </div>
-              )}
-
-              <label className="field">
-                <span className="field-label">Rattacher à un chantier (préservé lors des syncs Outlook)</span>
-                <select
-                  className="select"
-                  value={linkChantierId}
-                  onChange={(e) => setLinkChantierId(e.target.value)}
-                >
-                  <option value="">— Aucun chantier lié —</option>
-                  {chantiers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.numero ? `${c.numero} · ` : ''}
-                      {c.designation}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="modal-foot">
-              {!selectedItem.bureauMeta?.isOutlook && (
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ marginRight: 'auto' }}
-                  onClick={async () => {
-                    if (!confirm('Supprimer ce rendez-vous ?')) return;
-                    await deletePlanning(selectedItem.id);
-                    setSelectedItem(null);
-                    await load();
-                    notify('Rendez-vous supprimé', 'info');
-                  }}
-                >
-                  <Trash2 size={14} /> Supprimer
-                </button>
-              )}
-              <button type="button" className="btn" onClick={() => setSelectedItem(null)}>
-                Fermer
-              </button>
-              <button type="submit" className="btn btn-primary">
-                Enregistrer le lien
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <BureauRdvDetailModal
+        item={selectedItem}
+        chantiers={chantiers}
+        onClose={() => setSelectedItem(null)}
+        onUpdated={load}
+      />
     </div>
   );
 }

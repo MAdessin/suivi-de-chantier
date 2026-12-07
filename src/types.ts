@@ -53,6 +53,7 @@ export interface PlanningBureauMeta {
   lieu: string;
   organisateur: string;
   categories: string[];
+  piecesJointes: string[];
   calendrier: string;
   notes: string;
 }
