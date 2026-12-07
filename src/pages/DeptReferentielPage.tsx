@@ -1,10 +1,13 @@
+import type { MouseEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, Mail, Pencil, Phone, Plus, RotateCcw, Users } from 'lucide-react';
+import { Building2, Mail, Pencil, Phone, Plus, RotateCcw, UserPlus, Users } from 'lucide-react';
 import { listBatiments, listCommunes, listEntites, listMarches } from '../api/client';
 import { BatimentDetailDrawer } from '../components/BatimentDetailDrawer';
 import { BatimentFormModal } from '../components/BatimentFormModal';
 import { ContactFormModal } from '../components/ContactFormModal';
+import { useToast } from '../components/ToastProvider';
 import { formatPhoneFr, getMarcheCodeFromNom, matchesSearchTokens, phoneHref } from '../lib/domain';
+import { downloadContactVCard } from '../lib/vcard';
 import type { Batiment, Commune, Entite, Marche } from '../types';
 
 export function DeptReferentielPage() {
@@ -32,6 +35,13 @@ export function DeptReferentielPage() {
     open: false,
     editing: null,
   });
+  const { notify } = useToast();
+
+  const handleSaveContact = (ev: MouseEvent, entite: Entite) => {
+    ev.stopPropagation();
+    downloadContactVCard(entite);
+    notify(`Fiche de ${entite.nom_complet} téléchargée — ouvrez le fichier pour l'enregistrer.`, 'info');
+  };
 
   const load = async () => {
     const [b, e, c, m] = await Promise.all([
@@ -252,7 +262,7 @@ export function DeptReferentielPage() {
                     <th>Commune</th>
                     <th>Marché</th>
                     <th>Interlocuteurs</th>
-                    <th style={{ width: 96, textAlign: 'right' }}>Actions</th>
+                    <th style={{ width: 150, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -404,7 +414,7 @@ export function DeptReferentielPage() {
                     <th>Téléphone</th>
                     <th>E-mail</th>
                     <th>Bâtiments</th>
-                    <th style={{ width: 96, textAlign: 'right' }}>Actions</th>
+                    <th style={{ width: 150, textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -451,16 +461,27 @@ export function DeptReferentielPage() {
                           </div>
                         </td>
                         <td style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              setContactModal({ open: true, editing: e });
-                            }}
-                          >
-                            <Pencil size={13} /> Modifier
-                          </button>
+                          <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={(ev) => handleSaveContact(ev, e)}
+                              title="Enregistrer dans les contacts (.vcf)"
+                              aria-label={`Enregistrer ${e.nom_complet} dans les contacts`}
+                            >
+                              <UserPlus size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                setContactModal({ open: true, editing: e });
+                              }}
+                            >
+                              <Pencil size={13} /> Modifier
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -504,6 +525,14 @@ export function DeptReferentielPage() {
                         <Mail size={12} /> E-mail
                       </a>
                     )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={(ev) => handleSaveContact(ev, e)}
+                      title="Enregistrer dans les contacts (.vcf)"
+                    >
+                      <UserPlus size={12} /> Enregistrer
+                    </button>
                   </div>
                   {(e.batiments || []).length > 0 && (
                     <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
