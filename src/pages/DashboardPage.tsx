@@ -517,6 +517,9 @@ export function DashboardPage({
                       </div>
                       <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
                         {p.chantier_numero && <span className="num-badge">{p.chantier_numero}</span>}
+                        {!p.chantier_numero && p.chantier_designation && (
+                          <span className="badge neutral">{p.chantier_designation}</span>
+                        )}
                         <strong style={{ textAlign: 'left' }}>{p.nom}</strong>
                       </div>
                       {meta?.lieu && (
@@ -622,6 +625,7 @@ export function DashboardPage({
         onClose={() => setSelectedBureauRdv(null)}
         onUpdated={load}
         onOpenPlanningBureau={() => (onOpenPlanningBureau ? onOpenPlanningBureau() : onNavigate('planning'))}
+        onNavigateChantier={(chId) => onNavigate('chantiers', chId)}
       />
     </div>
   );

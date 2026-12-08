@@ -10,8 +10,10 @@ import {
   Paperclip,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   User,
+  Wrench,
   X,
 } from 'lucide-react';
 import { createPlanning, deletePlanning, formatDateFr, listPlanning, updatePlanning } from '../api/client';
@@ -23,6 +25,7 @@ import {
   getPosteBadgeClass,
   matchesSearchTokens,
   sortPlanningItemsForDay,
+  suggestChantierForBureauRdv,
   todayIso,
 } from '../lib/domain';
 import type { AppConfig, Chantier, PlanningItem } from '../types';
@@ -30,6 +33,7 @@ import type { AppConfig, Chantier, PlanningItem } from '../types';
 interface PlanningPageProps {
   config: AppConfig;
   chantiers: Chantier[];
+  onNavigateChantier?: (chantierId: number) => void;
 }
 
 type PlanningSection = 'terrain' | 'bureau' | 'all';
@@ -52,7 +56,17 @@ function toIsoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function PlanningPage({ config, chantiers }: PlanningPageProps) {
+function groupItemsByWeek(list: PlanningItem[]): [string, PlanningItem[]][] {
+  const map = new Map<string, PlanningItem[]>();
+  for (const item of list) {
+    const key = item.semaine_label || 'Sans date';
+    if (!map.has(key)) map.set(key, []);
+    map.get(key)!.push(item);
+  }
+  return Array.from(map.entries());
+}
+
+export function PlanningPage({ config, chantiers, onNavigateChantier }: PlanningPageProps) {
   const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const section = parseSectionParam(searchParams.get('section'));
@@ -127,11 +141,12 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     setSection('terrain');
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = (defaultPoste?: 'Fabrication' | 'Pose' | 'Bureau') => {
+    const poste = defaultPoste || (section === 'bureau' ? 'Bureau' : 'Pose');
     setForm({
       chantier_id: '',
       nom: '',
-      poste: section === 'bureau' ? 'Bureau' : 'Pose',
+      poste,
       date_debut: '',
       date_fin: '',
       equipe: [],
@@ -144,6 +159,15 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     });
     setCreating(true);
   };
+
+  const suggestedChantier = useMemo(() => {
+    if (!creating || form.poste !== 'Bureau' || form.chantier_id) return null;
+    return suggestChantierForBureauRdv(chantiers, {
+      nom: form.nom,
+      lieu: form.lieu,
+      notes: form.notes,
+    });
+  }, [creating, form.poste, form.chantier_id, form.nom, form.lieu, form.notes, chantiers]);
 
   const counts = useMemo(() => {
     let terrain = 0;
@@ -198,15 +222,11 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     });
   }, [allItems, section, terrainPoste, personne, searchQuery]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, PlanningItem[]>();
-    for (const item of items) {
-      const key = item.semaine_label || 'Sans date';
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(item);
-    }
-    return Array.from(map.entries());
-  }, [items]);
+  const terrainItems = useMemo(() => items.filter((it) => it.poste !== 'Bureau'), [items]);
+  const bureauItems = useMemo(() => items.filter((it) => it.poste === 'Bureau'), [items]);
+
+  const terrainGrouped = useMemo(() => groupItemsByWeek(terrainItems), [terrainItems]);
+  const bureauGrouped = useMemo(() => groupItemsByWeek(bureauItems), [bureauItems]);
 
   const weekMeta = useMemo(() => {
     const friday = new Date(weekMonday);
@@ -226,18 +246,20 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     const fmtEnd = friday.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
     return {
       label: `Semaine ${weekNo} · ${fmtStart} – ${fmtEnd}`,
+      monIso: toIsoDate(weekMonday),
+      friIso: toIsoDate(friday),
       satIso: toIsoDate(saturday),
       sunIso: toIsoDate(sunday),
     };
   }, [weekMonday]);
 
-  const weekDays = useMemo(() => {
-    return Array.from({ length: 5 }, (_, i) => {
+  const buildWeekDays = (list: PlanningItem[]) =>
+    Array.from({ length: 5 }, (_, i) => {
       const d = new Date(weekMonday);
       d.setDate(weekMonday.getDate() + i);
       const iso = toIsoDate(d);
       const label = d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' });
-      const dayItems = items
+      const dayItems = list
         .filter((it) => {
           if (!it.date_debut) return false;
           const end = it.date_fin || it.date_debut;
@@ -246,10 +268,12 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
         .sort(sortPlanningItemsForDay);
       return { iso, label, items: dayItems };
     });
-  }, [weekMonday, items]);
 
-  const weekendItems = useMemo(() => {
-    return items
+  const terrainWeekDays = useMemo(() => buildWeekDays(terrainItems), [weekMonday, terrainItems]);
+  const bureauWeekDays = useMemo(() => buildWeekDays(bureauItems), [weekMonday, bureauItems]);
+
+  const bureauWeekendItems = useMemo(() => {
+    return bureauItems
       .filter((it) => {
         if (!it.date_debut) return false;
         const end = it.date_fin || it.date_debut;
@@ -258,7 +282,27 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
         return touchesSat || touchesSun;
       })
       .sort(sortPlanningItemsForDay);
-  }, [items, weekMeta]);
+  }, [bureauItems, weekMeta]);
+
+  const terrainWeekCount = useMemo(
+    () =>
+      terrainItems.filter((it) => {
+        if (!it.date_debut) return false;
+        const end = it.date_fin || it.date_debut;
+        return it.date_debut <= weekMeta.friIso && end >= weekMeta.monIso;
+      }).length,
+    [terrainItems, weekMeta]
+  );
+
+  const bureauWeekCount = useMemo(
+    () =>
+      bureauItems.filter((it) => {
+        if (!it.date_debut) return false;
+        const end = it.date_fin || it.date_debut;
+        return it.date_debut <= weekMeta.sunIso && end >= weekMeta.monIso;
+      }).length,
+    [bureauItems, weekMeta]
+  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,107 +336,119 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
     setWeekMonday(next);
   };
 
-  const renderWeekCard = (r: PlanningItem) => {
-    if (r.poste === 'Bureau') {
-      const meta = r.bureauMeta;
-      return (
-        <div
-          key={r.id}
-          className="week-card week-card-bureau clickable"
-          onClick={() => setSelectedItem(r)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setSelectedItem(r);
-            }
-          }}
-        >
-          <div className="flex-between" style={{ gap: 6 }}>
-            <span className="bureau-time">
-              <Clock size={12} />
-              {meta?.horaireLabel || 'Bureau'}
-            </span>
-            <span className="flex-row" style={{ gap: 4 }}>
-              <span className="badge amber">Bureau</span>
-              {meta?.isOutlook && <span className="badge neutral">Outlook</span>}
-            </span>
-          </div>
-          <div style={{ fontWeight: 700, fontSize: 13 }}>
-            {r.chantier_numero && (
-              <span className="num-badge" style={{ marginRight: 5 }}>
-                {r.chantier_numero}
-              </span>
-            )}
-            {r.nom}
-          </div>
-          {meta?.lieu && (
-            <div className="bureau-meta-line text-muted text-sm">
-              <MapPin size={12} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{meta.lieu}</span>
-            </div>
-          )}
-          {meta?.notes && <div className="bureau-notes-preview">{meta.notes}</div>}
-          {meta && (meta.categories.length > 0 || meta.piecesJointes.length > 0) && (
-            <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
-              {meta.categories.map((cat) => (
-                <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
-                  {cat}
-                </span>
-              ))}
-              {meta.piecesJointes.length > 0 && (
-                <span className="badge neutral" title={meta.piecesJointes.join(', ')}>
-                  <Paperclip size={11} />
-                  {meta.piecesJointes.length} PJ
-                </span>
-              )}
-            </div>
-          )}
-          {meta?.organisateur && (
-            <div className="bureau-meta-line text-muted text-sm" title={`Organisateur : ${meta.organisateur}`}>
-              <User size={11} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{meta.organisateur}</span>
-            </div>
-          )}
-        </div>
-      );
-    }
-
+  const renderChantierBadge = (r: PlanningItem) => {
+    if (!r.chantier_id) return null;
+    const label = r.chantier_numero || r.chantier_designation || `Chantier #${r.chantier_id}`;
     return (
-      <div key={r.id} className="week-card">
-        <div className="flex-between">
-          <span className={`badge ${getPosteBadgeClass(r.poste)}`}>{r.poste}</span>
-          <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={r.prevenu}
-              onChange={async () => {
-                await updatePlanning(r.id, { prevenu: !r.prevenu });
-                await load();
-              }}
-            />
-            Prévenu
-          </label>
+      <button
+        type="button"
+        className="num-badge clickable"
+        style={{ marginRight: 5 }}
+        title={r.chantier_designation ? `${label} · ${r.chantier_designation}` : label}
+        onClick={(e) => {
+          e.stopPropagation();
+          onNavigateChantier?.(r.chantier_id!);
+        }}
+      >
+        {label}
+      </button>
+    );
+  };
+
+  const renderBureauCard = (r: PlanningItem) => {
+    const meta = r.bureauMeta;
+    return (
+      <div
+        key={r.id}
+        className="week-card week-card-bureau clickable"
+        onClick={() => setSelectedItem(r)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setSelectedItem(r);
+          }
+        }}
+      >
+        <div className="flex-between" style={{ gap: 6 }}>
+          <span className="bureau-time">
+            <Clock size={12} />
+            {meta?.horaireLabel || 'Bureau'}
+          </span>
+          <span className="flex-row" style={{ gap: 4 }}>
+            <span className="badge amber">Bureau</span>
+            {meta?.isOutlook && <span className="badge neutral">Outlook</span>}
+          </span>
         </div>
         <div style={{ fontWeight: 700, fontSize: 13 }}>
-          {r.chantier_numero && (
-            <span className="num-badge" style={{ marginRight: 5 }}>
-              {r.chantier_numero}
-            </span>
-          )}
+          {renderChantierBadge(r)}
           {r.nom}
         </div>
-        <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
-          {r.equipe.map((m) => (
-            <span key={m} className="badge">
-              {m}
-            </span>
-          ))}
-        </div>
+        {meta?.lieu && (
+          <div className="bureau-meta-line text-muted text-sm">
+            <MapPin size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{meta.lieu}</span>
+          </div>
+        )}
+        {meta?.notes && <div className="bureau-notes-preview">{meta.notes}</div>}
+        {meta && (meta.categories.length > 0 || meta.piecesJointes.length > 0) && (
+          <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+            {meta.categories.map((cat) => (
+              <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
+                {cat}
+              </span>
+            ))}
+            {meta.piecesJointes.length > 0 && (
+              <span className="badge neutral" title={meta.piecesJointes.join(', ')}>
+                <Paperclip size={11} />
+                {meta.piecesJointes.length} PJ
+              </span>
+            )}
+          </div>
+        )}
+        {meta?.organisateur && (
+          <div className="bureau-meta-line text-muted text-sm" title={`Organisateur : ${meta.organisateur}`}>
+            <User size={11} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{meta.organisateur}</span>
+          </div>
+        )}
       </div>
     );
   };
+
+  const renderTerrainCard = (r: PlanningItem) => (
+    <div key={r.id} className="week-card">
+      <div className="flex-between">
+        <span className={`badge ${getPosteBadgeClass(r.poste)}`}>{r.poste}</span>
+        <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={r.prevenu}
+            onChange={async () => {
+              await updatePlanning(r.id, { prevenu: !r.prevenu });
+              await load();
+            }}
+          />
+          Prévenu
+        </label>
+      </div>
+      <div style={{ fontWeight: 700, fontSize: 13 }}>
+        {renderChantierBadge(r)}
+        {r.nom}
+      </div>
+      <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+        {r.equipe.map((m) => (
+          <span key={m} className="badge">
+            {m}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+
+  const showTerrain = section === 'terrain' || section === 'all';
+  const showBureau = section === 'bureau' || section === 'all';
 
   return (
     <div>
@@ -400,7 +456,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
         <div>
           <h1>Planning · Atelier, Pose &amp; Bureau</h1>
           <p className="page-subtitle">
-            Affectations Fabrication/Pose et rendez-vous Bureau synchronisés Outlook
+            Planning Fabrication/Pose séparé des rendez-vous Bureau synchronisés Outlook
           </p>
         </div>
         <div className="header-actions">
@@ -424,7 +480,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
               className={`tab-btn ${section === 'all' ? 'active' : ''}`}
               onClick={() => setSection('all')}
             >
-              Tout ({counts.all})
+              Les deux ({counts.all})
             </button>
           </div>
           <div className="tabs">
@@ -443,7 +499,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
               Liste
             </button>
           </div>
-          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+          <button type="button" className="btn btn-primary" onClick={() => openCreateModal()}>
             <Plus size={16} /> {section === 'bureau' ? 'Nouveau RDV' : 'Nouveau créneau'}
           </button>
         </div>
@@ -456,14 +512,14 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
           value={posteSelectValue}
           onChange={(e) => handlePosteSelectChange(e.target.value as PosteSelectValue)}
         >
-          <option value="all">Tous les postes</option>
+          <option value="all">Tous les postes (séparés)</option>
           <option value="terrain">Fabrication + Pose</option>
           <option value="Fabrication">Fabrication</option>
           <option value="Pose">Pose</option>
           <option value="bureau">Bureau (RDV)</option>
         </select>
 
-        {(section === 'terrain' || section === 'all') && (
+        {showTerrain && (
           <select className="select" value={personne} onChange={(e) => setPersonne(e.target.value)}>
             <option value="Tous">Toute l’équipe</option>
             {config.equipe.map((p) => (
@@ -474,22 +530,16 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
           </select>
         )}
 
-        {(section === 'bureau' || section === 'all') && (
+        {showBureau && (
           <div className="search-field" style={{ minWidth: 220 }}>
             <Search size={14} className="text-muted" />
             <input
               className="input"
-              placeholder="Rechercher objet, lieu, description…"
+              placeholder="Rechercher objet, lieu, chantier…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-        )}
-
-        {section === 'bureau' && counts.hasOutlook && (
-          <span className="badge green">
-            <Briefcase size={12} /> Synchronisé Outlook
-          </span>
         )}
 
         {viewMode === 'week' && (
@@ -514,188 +564,128 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
       </div>
 
       {viewMode === 'week' ? (
-        <>
-          <div className="week-grid">
-            {weekDays.map((day) => (
-              <div key={day.iso} className={`panel week-col ${day.iso === today ? 'is-today' : ''}`}>
-                <div className="panel-head">
-                  <strong style={{ textTransform: 'capitalize' }}>{day.label}</strong>
-                  <span className="nav-count">{day.items.length}</span>
+        <div>
+          {showTerrain && (
+            <section className="planning-section-block">
+              <div className="planning-section-head">
+                <div className="flex-row" style={{ gap: 8 }}>
+                  <Wrench size={16} />
+                  <h2 className="planning-section-title">Fabrication &amp; Pose</h2>
+                  <span className="nav-count">{terrainWeekCount} cette semaine</span>
                 </div>
-                <div className="week-col-body">
-                  {day.items.length === 0 ? (
-                    <div className="text-muted text-sm">Libre</div>
-                  ) : (
-                    day.items.map((r) => renderWeekCard(r))
-                  )}
-                </div>
+                <button type="button" className="btn btn-sm" onClick={() => openCreateModal('Pose')}>
+                  <Plus size={14} /> Créneau Fab/Pose
+                </button>
               </div>
-            ))}
-          </div>
-
-          {weekendItems.length > 0 && (
-            <section className="panel week-weekend-row" style={{ marginTop: 12 }}>
-              <div className="panel-head">
-                <h2>
-                  <CalendarDays size={15} />
-                  Week-end ({formatDateFr(weekMeta.satIso)} – {formatDateFr(weekMeta.sunIso)})
-                </h2>
-                <span className="nav-count">{weekendItems.length}</span>
+              <div className="week-grid">
+                {terrainWeekDays.map((day) => (
+                  <div key={day.iso} className={`panel week-col ${day.iso === today ? 'is-today' : ''}`}>
+                    <div className="panel-head">
+                      <strong style={{ textTransform: 'capitalize' }}>{day.label}</strong>
+                      <span className="nav-count">{day.items.length}</span>
+                    </div>
+                    <div className="week-col-body">
+                      {day.items.length === 0 ? (
+                        <div className="text-muted text-sm">Libre</div>
+                      ) : (
+                        day.items.map((r) => renderTerrainCard(r))
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="week-weekend-grid">{weekendItems.map((r) => renderWeekCard(r))}</div>
             </section>
           )}
-        </>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {grouped.length === 0 ? (
-            <div className="panel">
-              <div className="empty-state">Aucun élément planifié.</div>
-            </div>
-          ) : (
-            grouped.map(([week, rows]) => (
-              <section key={week} className="panel">
-                <div className="panel-head">
-                  <h2>{week}</h2>
-                  <span className="nav-count">{rows.length}</span>
+
+          {showBureau && (
+            <section className="planning-section-block">
+              <div className="planning-section-head is-bureau">
+                <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <Briefcase size={16} />
+                  <h2 className="planning-section-title">Bureau · Rendez-vous</h2>
+                  <span className="nav-count">{bureauWeekCount} cette semaine</span>
+                  {counts.hasOutlook && <span className="badge green">Synchronisé Outlook</span>}
                 </div>
-                <div className="table-wrap">
-                  {section === 'bureau' ? (
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Date &amp; Horaire</th>
-                          <th>Rendez-vous &amp; Description</th>
-                          <th>Lieu</th>
-                          <th>Catégories &amp; Organisateur</th>
-                          <th>Chantier</th>
-                          <th style={{ textAlign: 'right' }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((r) => {
-                          const meta = r.bureauMeta;
-                          return (
-                            <tr key={r.id} className="clickable" onClick={() => setSelectedItem(r)}>
-                              <td className="tabular" style={{ whiteSpace: 'nowrap', verticalAlign: 'top' }}>
-                                <div>
-                                  {formatDateFr(r.date_debut)}
-                                  {r.date_fin && r.date_fin !== r.date_debut ? ` → ${formatDateFr(r.date_fin)}` : ''}
-                                </div>
-                                {meta?.horaireLabel && (
-                                  <div className="badge amber" style={{ marginTop: 4 }}>
-                                    <Clock size={11} />
-                                    {meta.horaireLabel}
-                                  </div>
-                                )}
-                              </td>
-                              <td style={{ maxWidth: 420 }}>
-                                <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                                  <strong>{r.nom}</strong>
-                                  {meta?.isOutlook && <span className="badge neutral">Outlook</span>}
-                                  {meta && meta.piecesJointes.length > 0 && (
-                                    <span className="badge neutral" title={meta.piecesJointes.join(', ')}>
-                                      <Paperclip size={11} />
-                                      {meta.piecesJointes.length} PJ
-                                    </span>
-                                  )}
-                                </div>
-                                {meta?.notes && (
-                                  <div className="bureau-notes-preview" style={{ marginTop: 6 }}>
-                                    {meta.notes}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="text-sm">{meta?.lieu || <span className="text-muted">—</span>}</td>
+                <button type="button" className="btn btn-sm" onClick={() => openCreateModal('Bureau')}>
+                  <Plus size={14} /> RDV Bureau
+                </button>
+              </div>
+              <div className="week-grid">
+                {bureauWeekDays.map((day) => (
+                  <div key={day.iso} className={`panel week-col ${day.iso === today ? 'is-today' : ''}`}>
+                    <div className="panel-head">
+                      <strong style={{ textTransform: 'capitalize' }}>{day.label}</strong>
+                      <span className="nav-count">{day.items.length}</span>
+                    </div>
+                    <div className="week-col-body">
+                      {day.items.length === 0 ? (
+                        <div className="text-muted text-sm">Aucun RDV</div>
+                      ) : (
+                        day.items.map((r) => renderBureauCard(r))
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {bureauWeekendItems.length > 0 && (
+                <section className="panel week-weekend-row">
+                  <div className="panel-head">
+                    <h2>
+                      <CalendarDays size={15} />
+                      Week-end Bureau ({formatDateFr(weekMeta.satIso)} – {formatDateFr(weekMeta.sunIso)})
+                    </h2>
+                    <span className="nav-count">{bureauWeekendItems.length}</span>
+                  </div>
+                  <div className="week-weekend-grid">{bureauWeekendItems.map((r) => renderBureauCard(r))}</div>
+                </section>
+              )}
+            </section>
+          )}
+        </div>
+      ) : (
+        <div>
+          {showTerrain && (
+            <section className="planning-section-block">
+              <div className="planning-section-head">
+                <div className="flex-row" style={{ gap: 8 }}>
+                  <Wrench size={16} />
+                  <h2 className="planning-section-title">Fabrication &amp; Pose</h2>
+                  <span className="nav-count">{terrainItems.length} créneau(x)</span>
+                </div>
+                <button type="button" className="btn btn-sm" onClick={() => openCreateModal('Pose')}>
+                  <Plus size={14} /> Créneau Fab/Pose
+                </button>
+              </div>
+              {terrainGrouped.length === 0 ? (
+                <div className="panel">
+                  <div className="empty-state">Aucun créneau Fabrication / Pose planifié.</div>
+                </div>
+              ) : (
+                terrainGrouped.map(([week, rows]) => (
+                  <section key={`terrain-${week}`} className="panel">
+                    <div className="panel-head">
+                      <h2>{week}</h2>
+                      <span className="nav-count">{rows.length}</span>
+                    </div>
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Chantier / Intitulé</th>
+                            <th>Poste</th>
+                            <th>Dates</th>
+                            <th>Équipe</th>
+                            <th>Prévenu</th>
+                            <th style={{ textAlign: 'right' }}></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((r) => (
+                            <tr key={r.id}>
                               <td>
-                                <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
-                                  {meta?.categories.map((cat) => (
-                                    <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
-                                      {cat}
-                                    </span>
-                                  ))}
-                                  {meta?.organisateur && (
-                                    <span className="text-muted text-sm">{meta.organisateur}</span>
-                                  )}
-                                </div>
-                              </td>
-                              <td>
-                                {r.chantier_numero ? (
-                                  <span className="num-badge">{r.chantier_numero}</span>
-                                ) : r.chantier_designation ? (
-                                  <span className="text-sm">{r.chantier_designation}</span>
-                                ) : (
-                                  <span className="text-muted">—</span>
-                                )}
-                              </td>
-                              <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                                {!meta?.isOutlook && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={async () => {
-                                      if (!confirm('Supprimer ce rendez-vous ?')) return;
-                                      await deletePlanning(r.id);
-                                      await load();
-                                      notify('Rendez-vous supprimé', 'info');
-                                    }}
-                                    aria-label="Supprimer"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Chantier / Intitulé</th>
-                          <th>Poste</th>
-                          <th>Dates</th>
-                          <th>Équipe / Lieu</th>
-                          <th>Prévenu</th>
-                          <th style={{ textAlign: 'right' }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((r) => {
-                          const isBureau = r.poste === 'Bureau';
-                          const meta = r.bureauMeta;
-                          return (
-                            <tr
-                              key={r.id}
-                              className={isBureau ? 'clickable' : undefined}
-                              onClick={isBureau ? () => setSelectedItem(r) : undefined}
-                            >
-                              <td>
-                                {r.chantier_numero && (
-                                  <span className="num-badge" style={{ marginRight: 6 }}>
-                                    {r.chantier_numero}
-                                  </span>
-                                )}
+                                {renderChantierBadge(r)}
                                 <strong>{r.nom}</strong>
-                                {isBureau && meta?.horaireLabel && (
-                                  <span className="badge amber" style={{ marginLeft: 8 }}>
-                                    <Clock size={11} />
-                                    {meta.horaireLabel}
-                                  </span>
-                                )}
-                                {isBureau && meta && meta.piecesJointes.length > 0 && (
-                                  <span className="badge neutral" style={{ marginLeft: 6 }}>
-                                    <Paperclip size={11} />
-                                    {meta.piecesJointes.length} PJ
-                                  </span>
-                                )}
-                                {isBureau && meta?.notes && (
-                                  <div className="bureau-notes-preview is-compact" style={{ marginTop: 6 }}>
-                                    {meta.notes}
-                                  </div>
-                                )}
                               </td>
                               <td>
                                 <span className={`badge ${getPosteBadgeClass(r.poste)}`}>{r.poste}</span>
@@ -705,75 +695,181 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                                 {r.date_fin && r.date_fin !== r.date_debut ? ` → ${formatDateFr(r.date_fin)}` : ''}
                               </td>
                               <td>
-                                {isBureau ? (
+                                <div className="flex-row" style={{ flexWrap: 'wrap' }}>
+                                  {r.equipe.length ? (
+                                    r.equipe.map((m) => (
+                                      <span key={m} className="badge">
+                                        {m}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="text-muted">—</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td>
+                                <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={r.prevenu}
+                                    onChange={async () => {
+                                      await updatePlanning(r.id, { prevenu: !r.prevenu });
+                                      await load();
+                                    }}
+                                  />
+                                  {r.prevenu ? 'Oui' : 'Non'}
+                                </label>
+                              </td>
+                              <td style={{ textAlign: 'right' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={async () => {
+                                    if (!confirm('Supprimer ce créneau ?')) return;
+                                    await deletePlanning(r.id);
+                                    await load();
+                                    notify('Créneau supprimé', 'info');
+                                  }}
+                                  aria-label="Supprimer"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                ))
+              )}
+            </section>
+          )}
+
+          {showBureau && (
+            <section className="planning-section-block">
+              <div className="planning-section-head is-bureau">
+                <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <Briefcase size={16} />
+                  <h2 className="planning-section-title">Bureau · Rendez-vous</h2>
+                  <span className="nav-count">{bureauItems.length} RDV</span>
+                  {counts.hasOutlook && <span className="badge green">Synchronisé Outlook</span>}
+                </div>
+                <button type="button" className="btn btn-sm" onClick={() => openCreateModal('Bureau')}>
+                  <Plus size={14} /> RDV Bureau
+                </button>
+              </div>
+              {bureauGrouped.length === 0 ? (
+                <div className="panel">
+                  <div className="empty-state">Aucun rendez-vous Bureau planifié.</div>
+                </div>
+              ) : (
+                bureauGrouped.map(([week, rows]) => (
+                  <section key={`bureau-${week}`} className="panel">
+                    <div className="panel-head">
+                      <h2>{week}</h2>
+                      <span className="nav-count">{rows.length}</span>
+                    </div>
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Date &amp; Horaire</th>
+                            <th>Rendez-vous &amp; Description</th>
+                            <th>Lieu</th>
+                            <th>Catégories &amp; Organisateur</th>
+                            <th>Chantier</th>
+                            <th style={{ textAlign: 'right' }}></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((r) => {
+                            const meta = r.bureauMeta;
+                            return (
+                              <tr key={r.id} className="clickable" onClick={() => setSelectedItem(r)}>
+                                <td className="tabular" style={{ whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                                  <div>
+                                    {formatDateFr(r.date_debut)}
+                                    {r.date_fin && r.date_fin !== r.date_debut ? ` → ${formatDateFr(r.date_fin)}` : ''}
+                                  </div>
+                                  {meta?.horaireLabel && (
+                                    <div className="badge amber" style={{ marginTop: 4 }}>
+                                      <Clock size={11} />
+                                      {meta.horaireLabel}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ maxWidth: 420 }}>
+                                  <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                                    <strong>{r.nom}</strong>
+                                    {meta?.isOutlook && <span className="badge neutral">Outlook</span>}
+                                    {meta && meta.piecesJointes.length > 0 && (
+                                      <span className="badge neutral" title={meta.piecesJointes.join(', ')}>
+                                        <Paperclip size={11} />
+                                        {meta.piecesJointes.length} PJ
+                                      </span>
+                                    )}
+                                  </div>
+                                  {meta?.notes && (
+                                    <div className="bureau-notes-preview" style={{ marginTop: 6 }}>
+                                      {meta.notes}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="text-sm">{meta?.lieu || <span className="text-muted">—</span>}</td>
+                                <td>
                                   <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
-                                    {meta?.lieu && <span className="text-sm">{meta.lieu}</span>}
                                     {meta?.categories.map((cat) => (
                                       <span key={cat} className={`badge ${getCalendarCategoryTone(cat)}`}>
                                         {cat}
                                       </span>
                                     ))}
-                                    {!meta?.lieu && (!meta || meta.categories.length === 0) && (
-                                      <span className="text-muted">—</span>
+                                    {meta?.organisateur && (
+                                      <span className="text-muted text-sm">{meta.organisateur}</span>
                                     )}
                                   </div>
-                                ) : (
-                                  <div className="flex-row" style={{ flexWrap: 'wrap' }}>
-                                    {r.equipe.length ? (
-                                      r.equipe.map((m) => (
-                                        <span key={m} className="badge">
-                                          {m}
-                                        </span>
-                                      ))
-                                    ) : (
-                                      <span className="text-muted">—</span>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-                              <td onClick={(e) => e.stopPropagation()}>
-                                {isBureau ? (
-                                  <span className="text-muted">—</span>
-                                ) : (
-                                  <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
-                                    <input
-                                      type="checkbox"
-                                      checked={r.prevenu}
-                                      onChange={async () => {
-                                        await updatePlanning(r.id, { prevenu: !r.prevenu });
+                                </td>
+                                <td onClick={(e) => e.stopPropagation()}>
+                                  {r.chantier_id ? (
+                                    <button
+                                      type="button"
+                                      className="num-badge clickable"
+                                      onClick={() => onNavigateChantier?.(r.chantier_id!)}
+                                      title={r.chantier_designation || undefined}
+                                    >
+                                      {r.chantier_numero || r.chantier_designation || `#${r.chantier_id}`}
+                                    </button>
+                                  ) : (
+                                    <span className="text-muted">—</span>
+                                  )}
+                                </td>
+                                <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                                  {!meta?.isOutlook && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-sm"
+                                      onClick={async () => {
+                                        if (!confirm('Supprimer ce rendez-vous ?')) return;
+                                        await deletePlanning(r.id);
                                         await load();
+                                        notify('Rendez-vous supprimé', 'info');
                                       }}
-                                    />
-                                    {r.prevenu ? 'Oui' : 'Non'}
-                                  </label>
-                                )}
-                              </td>
-                              <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                                {(!isBureau || !meta?.isOutlook) && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={async () => {
-                                      if (!confirm('Supprimer ce créneau ?')) return;
-                                      await deletePlanning(r.id);
-                                      await load();
-                                      notify('Créneau supprimé', 'info');
-                                    }}
-                                    aria-label="Supprimer"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </section>
-            ))
+                                      aria-label="Supprimer"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                ))
+              )}
+            </section>
           )}
         </div>
       )}
@@ -804,6 +900,19 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
                   ))}
                 </select>
               </label>
+
+              {suggestedChantier && (
+                <button
+                  type="button"
+                  className="chantier-suggest-pill"
+                  onClick={() => setForm({ ...form, chantier_id: String(suggestedChantier.id) })}
+                >
+                  <Sparkles size={13} />
+                  Chantier détecté : {suggestedChantier.numero ? `${suggestedChantier.numero} · ` : ''}
+                  {suggestedChantier.designation} — Associer
+                </button>
+              )}
+
               <div className="grid-2">
                 <label className="field">
                   <span className="field-label">Intitulé (auto si chantier sélectionné)</span>
@@ -957,6 +1066,7 @@ export function PlanningPage({ config, chantiers }: PlanningPageProps) {
         chantiers={chantiers}
         onClose={() => setSelectedItem(null)}
         onUpdated={load}
+        onNavigateChantier={onNavigateChantier}
       />
     </div>
   );

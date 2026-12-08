@@ -205,7 +205,14 @@ function AppShell({ userEmail }: { userEmail: string }) {
         />
         <Route
           path="/planning"
-          element={<PlanningPage key={`plan-${refreshTick}`} config={config} chantiers={chantiers} />}
+          element={
+            <PlanningPage
+              key={`plan-${refreshTick}`}
+              config={config}
+              chantiers={chantiers}
+              onNavigateChantier={(chId) => handleNavigate('chantiers', chId)}
+            />
+          }
         />
         <Route
           path="/taches"

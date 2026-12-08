@@ -677,3 +677,154 @@ export function computeChantierReadiness(ch: Chantier): ChantierReadiness {
     chronoDate,
   };
 }
+
+const CHANTIER_SUGGEST_STOPWORDS = new Set([
+  'dept74',
+  'departement',
+  '74',
+  'college',
+  'ecole',
+  'lycee',
+  'villa',
+  'chalet',
+  'residence',
+  'appart',
+  'logement',
+  'porte',
+  'vitrage',
+  'vitrages',
+  'verriere',
+  'menuiserie',
+  'menuiseries',
+  'alu',
+  'fourniture',
+  'seul',
+  'sas',
+  'accueil',
+  'salle',
+  'polyvalente',
+  'reunion',
+  'chantier',
+  'rdv',
+  'convoque',
+  'non',
+  'devis',
+  'travaux',
+  'lot',
+  'ets',
+  'modern',
+  'sci',
+  'sav',
+  'mr',
+  'mme',
+  'les',
+  'des',
+  'aux',
+  'pour',
+  'avec',
+  'sur',
+  'dans',
+  'par',
+  'rue',
+  'impasse',
+  'avenue',
+  'route',
+  'chez',
+  'fin',
+  'matinee',
+]);
+
+function hasWordBoundary(haystackNorm: string, needleNorm: string): boolean {
+  if (!haystackNorm || !needleNorm) return false;
+  const escaped = needleNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(haystackNorm);
+}
+
+export function suggestChantierForBureauRdv(
+  chantiers: Chantier[],
+  input: { nom?: string; lieu?: string; notes?: string }
+): Chantier | null {
+  const actifs = chantiers.filter((c) => c.statut_archive !== 'Archivé');
+  if (actifs.length === 0) return null;
+
+  const nomNorm = normalizeSearchText(input.nom);
+  const lieuNorm = normalizeSearchText(input.lieu);
+  const notesNorm = normalizeSearchText((input.notes || '').slice(0, 2000));
+  const fullNorm = `${nomNorm} ${lieuNorm} ${notesNorm}`.trim();
+  if (!fullNorm) return null;
+
+  const numMatches = actifs.filter((c) => {
+    const rawNum = String(c.numero || '').trim();
+    if (!rawNum || rawNum.toUpperCase() === '*SAV') return false;
+    const numNorm = normalizeSearchText(rawNum);
+    return numNorm.length >= 4 && /\d/.test(numNorm) && hasWordBoundary(fullNorm, numNorm);
+  });
+  if (numMatches.length === 1) return numMatches[0];
+
+  const scored: { score: number; ch: Chantier }[] = [];
+  for (const ch of actifs) {
+    const rawDesig = String(ch.designation || '').trim();
+    const desigNorm = normalizeSearchText(rawDesig);
+    if (!desigNorm) continue;
+
+    const allTokens = desigNorm.split(/\s+/).filter(Boolean);
+    const distinctiveTokens: string[] = [];
+    const seen = new Set<string>();
+    for (const tok of allTokens) {
+      if (tok.length >= 3 && !/^\d+$/.test(tok) && !CHANTIER_SUGGEST_STOPWORDS.has(tok) && !seen.has(tok)) {
+        seen.add(tok);
+        distinctiveTokens.push(tok);
+      }
+    }
+    if (distinctiveTokens.length === 0) continue;
+
+    const numTokens = allTokens.filter((t) => /^\d+$/.test(t) && t !== '74');
+
+    let score = 0;
+    if (hasWordBoundary(nomNorm, desigNorm)) score += 100;
+    else if (hasWordBoundary(notesNorm, desigNorm) || hasWordBoundary(lieuNorm, desigNorm)) score += 60;
+
+    let primaryHits = 0;
+    let secondaryHits = 0;
+    let fullHits = 0;
+    for (const tok of distinctiveTokens) {
+      const inNom = hasWordBoundary(nomNorm, tok);
+      const inNotes = hasWordBoundary(notesNorm, tok);
+      const inLieu = hasWordBoundary(lieuNorm, tok);
+      if (inNom) {
+        score += 22;
+        primaryHits += 1;
+      } else if (inNotes) {
+        score += 8;
+        secondaryHits += 1;
+      } else if (inLieu) {
+        score += 4;
+        secondaryHits += 1;
+      }
+      if (inNom || inNotes || inLieu) fullHits += 1;
+    }
+
+    if (primaryHits === 0 && secondaryHits < 2) continue;
+    if (primaryHits > 0) score += 35;
+    if (fullHits === distinctiveTokens.length && (primaryHits >= 1 || fullHits >= 2)) score += 20;
+
+    for (const numTok of numTokens) {
+      if (
+        hasWordBoundary(nomNorm, numTok) ||
+        hasWordBoundary(fullNorm, `villa ${numTok}`) ||
+        hasWordBoundary(fullNorm, `appart ${numTok}`) ||
+        hasWordBoundary(fullNorm, `logement ${numTok}`)
+      ) {
+        score += 25;
+        break;
+      }
+    }
+
+    if (score >= 45) scored.push({ score, ch });
+  }
+
+  if (scored.length === 0) return null;
+  scored.sort((a, b) => b.score - a.score);
+  if (scored.length >= 2 && scored[0].score - scored[1].score < 15) return null;
+  return scored[0].ch;
+}

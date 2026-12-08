@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Clock, MapPin, Paperclip, Trash2, User, X } from 'lucide-react';
+import { CalendarDays, Clock, ExternalLink, MapPin, Paperclip, Trash2, User, X } from 'lucide-react';
 import { deletePlanning, formatDateFr, updatePlanning } from '../api/client';
 import { getCalendarCategoryTone } from '../lib/domain';
 import { useToast } from './ToastProvider';
@@ -11,6 +11,7 @@ interface BureauRdvDetailModalProps {
   onClose: () => void;
   onUpdated: () => Promise<void> | void;
   onOpenPlanningBureau?: () => void;
+  onNavigateChantier?: (chantierId: number) => void;
 }
 
 export function BureauRdvDetailModal({
@@ -19,6 +20,7 @@ export function BureauRdvDetailModal({
   onClose,
   onUpdated,
   onOpenPlanningBureau,
+  onNavigateChantier,
 }: BureauRdvDetailModalProps) {
   const { notify } = useToast();
   const [linkChantierId, setLinkChantierId] = useState('');
@@ -129,6 +131,24 @@ export function BureauRdvDetailModal({
                   </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          {item.chantier_id && onNavigateChantier && (
+            <div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const chId = item.chantier_id!;
+                  onClose();
+                  onNavigateChantier(chId);
+                }}
+              >
+                <ExternalLink size={13} />
+                Ouvrir le chantier {item.chantier_numero ? `${item.chantier_numero} · ` : ''}
+                {item.chantier_designation || `#${item.chantier_id}`}
+              </button>
             </div>
           )}
 
