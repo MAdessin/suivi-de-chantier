@@ -2689,3 +2689,197 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* Créneaux Fab/Pose & Gestion d'équipe */
+.week-card-terrain {
+  border-left: 3px solid var(--z5);
+  background: var(--surface);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.week-card-terrain:hover {
+  background: var(--surface-hover);
+  border-color: var(--z1);
+}
+
+.week-card-action {
+  padding: 2px 5px;
+  min-height: 24px;
+}
+
+.planning-cell-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.planning-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--z11);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.planning-pill-btn:hover {
+  border-color: var(--z1);
+  background: var(--z10);
+}
+
+.planning-cell-add {
+  padding: 1px 6px;
+  min-height: 22px;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+}
+
+.planning-cell-add:hover {
+  border-color: var(--z1);
+  color: var(--ink);
+}
+
+.planning-card-clickable {
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.planning-card-clickable:hover {
+  border-color: var(--z1);
+  background: var(--surface-hover);
+}
+
+.equipe-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.equipe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--z10);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.equipe-chip:hover {
+  border-color: var(--z1);
+}
+
+.equipe-chip.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.equipe-chip.is-orphan {
+  background: var(--tone-amber-bg);
+  border-color: var(--tone-amber-border);
+  color: var(--tone-amber-fg);
+}
+
+.equipe-inline-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.equipe-inline-add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.equipe-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.equipe-manager.is-compact {
+  gap: 8px;
+}
+
+.equipe-manager-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--z11);
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.equipe-manager.is-compact .equipe-manager-list {
+  max-height: 210px;
+}
+
+.equipe-manager-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.equipe-manager-row:last-child {
+  border-bottom: none;
+}
+
+.equipe-manager-name {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.equipe-manager-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.equipe-manager-edit-row .input {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
+.equipe-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--tone-red-bg);
+  color: var(--tone-red-fg);
+}
+
+.equipe-confirm-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+}

@@ -8,16 +8,20 @@ import {
   Clock,
   MapPin,
   Paperclip,
+  Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
   User,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
 import { createPlanning, deletePlanning, formatDateFr, listPlanning, updatePlanning } from '../api/client';
 import { BureauRdvDetailModal } from '../components/BureauRdvDetailModal';
+import { EquipeManagerModal } from '../components/EquipeManagerModal';
+import { TerrainPlanningModal } from '../components/TerrainPlanningModal';
 import { useToast } from '../components/ToastProvider';
 import {
   formatPlanningBureauCommentaire,
@@ -34,6 +38,7 @@ interface PlanningPageProps {
   config: AppConfig;
   chantiers: Chantier[];
   onNavigateChantier?: (chantierId: number) => void;
+  onEquipeChange: (nextEquipe: string[], planningChanged?: boolean) => void;
 }
 
 type PlanningSection = 'terrain' | 'bureau' | 'all';
@@ -66,7 +71,12 @@ function groupItemsByWeek(list: PlanningItem[]): [string, PlanningItem[]][] {
   return Array.from(map.entries());
 }
 
-export function PlanningPage({ config, chantiers, onNavigateChantier }: PlanningPageProps) {
+export function PlanningPage({
+  config,
+  chantiers,
+  onNavigateChantier,
+  onEquipeChange,
+}: PlanningPageProps) {
   const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const section = parseSectionParam(searchParams.get('section'));
@@ -78,6 +88,18 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
   const [personne, setPersonne] = useState('Tous');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<PlanningItem | null>(null);
+  const [equipeModalOpen, setEquipeModalOpen] = useState(false);
+  const [terrainModal, setTerrainModal] = useState<{
+    open: boolean;
+    item: PlanningItem | null;
+    defaultPoste: 'Fabrication' | 'Pose';
+    defaultDateDebut?: string;
+    defaultDateFin?: string;
+  }>({
+    open: false,
+    item: null,
+    defaultPoste: 'Pose',
+  });
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({
     chantier_id: '',
@@ -103,6 +125,12 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (personne !== 'Tous' && !config.equipe.includes(personne)) {
+      setPersonne('Tous');
+    }
+  }, [config.equipe, personne]);
 
   const setSection = (next: PlanningSection) => {
     const params = new URLSearchParams(searchParams);
@@ -141,12 +169,37 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
     setSection('terrain');
   };
 
+  const openCreateTerrain = (
+    defaultPoste: 'Fabrication' | 'Pose' = terrainPoste === 'Fabrication' ? 'Fabrication' : 'Pose',
+    defaultDate = ''
+  ) => {
+    setTerrainModal({
+      open: true,
+      item: null,
+      defaultPoste,
+      defaultDateDebut: defaultDate,
+      defaultDateFin: defaultDate,
+    });
+  };
+
+  const openEditTerrain = (item: PlanningItem) => {
+    setTerrainModal({
+      open: true,
+      item,
+      defaultPoste: item.poste === 'Fabrication' ? 'Fabrication' : 'Pose',
+    });
+  };
+
   const openCreateModal = (defaultPoste?: 'Fabrication' | 'Pose' | 'Bureau') => {
     const poste = defaultPoste || (section === 'bureau' ? 'Bureau' : 'Pose');
+    if (poste !== 'Bureau') {
+      openCreateTerrain(poste);
+      return;
+    }
     setForm({
       chantier_id: '',
       nom: '',
-      poste,
+      poste: 'Bureau',
       date_debut: '',
       date_fin: '',
       equipe: [],
@@ -417,33 +470,86 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
     );
   };
 
+  const handleDeleteTerrain = async (r: PlanningItem) => {
+    if (!confirm('Supprimer ce créneau ?')) return;
+    await deletePlanning(r.id);
+    await load();
+    notify('Créneau supprimé', 'info');
+  };
+
   const renderTerrainCard = (r: PlanningItem) => (
-    <div key={r.id} className="week-card">
-      <div className="flex-between">
+    <div
+      key={r.id}
+      className="week-card week-card-terrain clickable"
+      onClick={() => openEditTerrain(r)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openEditTerrain(r);
+        }
+      }}
+    >
+      <div className="flex-between" style={{ gap: 6 }}>
         <span className={`badge ${getPosteBadgeClass(r.poste)}`}>{r.poste}</span>
-        <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={r.prevenu}
-            onChange={async () => {
-              await updatePlanning(r.id, { prevenu: !r.prevenu });
-              await load();
-            }}
-          />
-          Prévenu
-        </label>
+        <div className="flex-row" style={{ gap: 4 }} onClick={(e) => e.stopPropagation()}>
+          <label className="flex-row text-sm" style={{ cursor: 'pointer', marginRight: 2 }}>
+            <input
+              type="checkbox"
+              checked={r.prevenu}
+              onChange={async () => {
+                await updatePlanning(r.id, { prevenu: !r.prevenu });
+                await load();
+              }}
+            />
+            Prévenu
+          </label>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm week-card-action"
+            onClick={() => openEditTerrain(r)}
+            title="Modifier ce créneau"
+            aria-label={`Modifier ${r.nom}`}
+          >
+            <Pencil size={13} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm week-card-action"
+            onClick={() => handleDeleteTerrain(r)}
+            title="Supprimer ce créneau"
+            aria-label={`Supprimer ${r.nom}`}
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
       </div>
       <div style={{ fontWeight: 700, fontSize: 13 }}>
         {renderChantierBadge(r)}
         {r.nom}
       </div>
+      {r.date_debut && r.date_fin && r.date_fin !== r.date_debut && (
+        <div className="text-muted text-sm tabular">
+          {formatDateFr(r.date_debut)} → {formatDateFr(r.date_fin)}
+        </div>
+      )}
       <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
-        {r.equipe.map((m) => (
-          <span key={m} className="badge">
-            {m}
-          </span>
-        ))}
+        {r.equipe.length > 0 ? (
+          r.equipe.map((m) => (
+            <span key={m} className="badge">
+              {m}
+            </span>
+          ))
+        ) : (
+          <span className="text-muted text-sm">Équipe non assignée</span>
+        )}
       </div>
+      {r.commentaire?.trim() && (
+        <div className="text-muted text-sm" style={{ whiteSpace: 'pre-line' }}>
+          {r.commentaire}
+        </div>
+      )}
     </div>
   );
 
@@ -520,14 +626,24 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
         </select>
 
         {showTerrain && (
-          <select className="select" value={personne} onChange={(e) => setPersonne(e.target.value)}>
-            <option value="Tous">Toute l’équipe</option>
-            {config.equipe.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+          <>
+            <select className="select" value={personne} onChange={(e) => setPersonne(e.target.value)}>
+              <option value="Tous">Toute l’équipe</option>
+              {config.equipe.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setEquipeModalOpen(true)}
+              title="Ajouter, renommer ou supprimer des personnes de l'équipe"
+            >
+              <Users size={14} /> Équipe ({config.equipe.length})
+            </button>
+          </>
         )}
 
         {showBureau && (
@@ -582,7 +698,23 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
                   <div key={day.iso} className={`panel week-col ${day.iso === today ? 'is-today' : ''}`}>
                     <div className="panel-head">
                       <strong style={{ textTransform: 'capitalize' }}>{day.label}</strong>
-                      <span className="nav-count">{day.items.length}</span>
+                      <div className="flex-row" style={{ gap: 4 }}>
+                        <span className="nav-count">{day.items.length}</span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm week-card-action"
+                          onClick={() =>
+                            openCreateTerrain(
+                              terrainPoste === 'Fabrication' ? 'Fabrication' : 'Pose',
+                              day.iso
+                            )
+                          }
+                          title={`Ajouter un créneau le ${day.label}`}
+                          aria-label={`Ajouter un créneau le ${day.label}`}
+                        >
+                          <Plus size={13} />
+                        </button>
+                      </div>
                     </div>
                     <div className="week-col-body">
                       {day.items.length === 0 ? (
@@ -615,7 +747,23 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
                   <div key={day.iso} className={`panel week-col ${day.iso === today ? 'is-today' : ''}`}>
                     <div className="panel-head">
                       <strong style={{ textTransform: 'capitalize' }}>{day.label}</strong>
-                      <span className="nav-count">{day.items.length}</span>
+                      <div className="flex-row" style={{ gap: 4 }}>
+                        <span className="nav-count">{day.items.length}</span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm week-card-action"
+                          onClick={() =>
+                            openCreateTerrain(
+                              terrainPoste === 'Fabrication' ? 'Fabrication' : 'Pose',
+                              day.iso
+                            )
+                          }
+                          title={`Ajouter un créneau le ${day.label}`}
+                          aria-label={`Ajouter un créneau le ${day.label}`}
+                        >
+                          <Plus size={13} />
+                        </button>
+                      </div>
                     </div>
                     <div className="week-col-body">
                       {day.items.length === 0 ? (
@@ -682,10 +830,17 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
                         </thead>
                         <tbody>
                           {rows.map((r) => (
-                            <tr key={r.id}>
+                            <tr key={r.id} className="clickable" onClick={() => openEditTerrain(r)}>
                               <td>
-                                {renderChantierBadge(r)}
-                                <strong>{r.nom}</strong>
+                                <div>
+                                  {renderChantierBadge(r)}
+                                  <strong>{r.nom}</strong>
+                                </div>
+                                {r.commentaire?.trim() && (
+                                  <div className="text-muted text-sm" style={{ marginTop: 2 }}>
+                                    {r.commentaire}
+                                  </div>
+                                )}
                               </td>
                               <td>
                                 <span className={`badge ${getPosteBadgeClass(r.poste)}`}>{r.poste}</span>
@@ -707,7 +862,7 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
                                   )}
                                 </div>
                               </td>
-                              <td>
+                              <td onClick={(e) => e.stopPropagation()}>
                                 <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
                                   <input
                                     type="checkbox"
@@ -720,17 +875,22 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
                                   {r.prevenu ? 'Oui' : 'Non'}
                                 </label>
                               </td>
-                              <td style={{ textAlign: 'right' }}>
+                              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm"
-                                  onClick={async () => {
-                                    if (!confirm('Supprimer ce créneau ?')) return;
-                                    await deletePlanning(r.id);
-                                    await load();
-                                    notify('Créneau supprimé', 'info');
-                                  }}
+                                  onClick={() => openEditTerrain(r)}
+                                  aria-label="Modifier"
+                                  title="Modifier ce créneau"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => handleDeleteTerrain(r)}
                                   aria-label="Supprimer"
+                                  title="Supprimer ce créneau"
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -1067,6 +1227,33 @@ export function PlanningPage({ config, chantiers, onNavigateChantier }: Planning
         onClose={() => setSelectedItem(null)}
         onUpdated={load}
         onNavigateChantier={onNavigateChantier}
+      />
+
+      <TerrainPlanningModal
+        open={terrainModal.open}
+        item={terrainModal.item}
+        defaultPoste={terrainModal.defaultPoste}
+        defaultDateDebut={terrainModal.defaultDateDebut}
+        defaultDateFin={terrainModal.defaultDateFin}
+        chantiers={chantiers}
+        equipe={config.equipe}
+        onClose={() => setTerrainModal((prev) => ({ ...prev, open: false, item: null }))}
+        onSaved={load}
+        onEquipeChange={(nextEquipe, planningChanged) => {
+          onEquipeChange(nextEquipe, planningChanged);
+          if (planningChanged) load();
+        }}
+        onNavigateChantier={onNavigateChantier}
+      />
+
+      <EquipeManagerModal
+        open={equipeModalOpen}
+        equipe={config.equipe}
+        onClose={() => setEquipeModalOpen(false)}
+        onEquipeChange={(nextEquipe, planningChanged) => {
+          onEquipeChange(nextEquipe, planningChanged);
+          if (planningChanged) load();
+        }}
       />
     </div>
   );

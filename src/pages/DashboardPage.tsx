@@ -11,11 +11,15 @@ import {
   MapPin,
   Package,
   Paperclip,
+  Pencil,
   Plus,
+  Trash2,
   Truck,
+  Users,
   Wrench,
 } from 'lucide-react';
 import {
+  deletePlanning,
   formatDateFr,
   formatEuro,
   getDashboardData,
@@ -24,7 +28,9 @@ import {
 } from '../api/client';
 import { BureauRdvDetailModal } from '../components/BureauRdvDetailModal';
 import { CommandeDetailDrawer } from '../components/CommandeDetailDrawer';
+import { EquipeManagerModal } from '../components/EquipeManagerModal';
 import type { NavTab } from '../components/Layout';
+import { TerrainPlanningModal } from '../components/TerrainPlanningModal';
 import { useToast } from '../components/ToastProvider';
 import { getCalendarCategoryTone, getPosteBadgeClass } from '../lib/domain';
 import type { AppConfig, Chantier, Commande, DashboardData, PlanningItem } from '../types';
@@ -39,6 +45,7 @@ interface DashboardPageProps {
   onOpenNewTache?: () => void;
   onOpenPlanningBureau?: () => void;
   onRefreshCounts: () => void;
+  onEquipeChange: (nextEquipe: string[], planningChanged?: boolean) => void;
 }
 
 const ETAT_CODES: Record<string, string> = {
@@ -62,12 +69,23 @@ export function DashboardPage({
   onOpenNewTache,
   onOpenPlanningBureau,
   onRefreshCounts,
+  onEquipeChange,
 }: DashboardPageProps) {
   const { notify } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedCommande, setSelectedCommande] = useState<Commande | null>(null);
   const [selectedBureauRdv, setSelectedBureauRdv] = useState<PlanningItem | null>(null);
+  const [terrainModal, setTerrainModal] = useState<{
+    open: boolean;
+    item: PlanningItem | null;
+    defaultPoste: 'Fabrication' | 'Pose';
+  }>({
+    open: false,
+    item: null,
+    defaultPoste: 'Pose',
+  });
+  const [equipeModalOpen, setEquipeModalOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -102,6 +120,25 @@ export function DashboardPage({
   const togglePrevenu = async (id: number, current: boolean) => {
     await updatePlanning(id, { prevenu: !current });
     await load();
+  };
+
+  const openCreateTerrain = (defaultPoste: 'Fabrication' | 'Pose' = 'Pose') => {
+    setTerrainModal({ open: true, item: null, defaultPoste });
+  };
+
+  const openEditTerrain = (item: PlanningItem) => {
+    setTerrainModal({
+      open: true,
+      item,
+      defaultPoste: item.poste === 'Fabrication' ? 'Fabrication' : 'Pose',
+    });
+  };
+
+  const handleDeletePlanningItem = async (item: PlanningItem) => {
+    if (!confirm('Supprimer ce créneau ?')) return;
+    await deletePlanning(item.id);
+    await load();
+    notify('Créneau supprimé', 'info');
   };
 
   const totalACompleter =
@@ -427,19 +464,63 @@ export function DashboardPage({
                   {data.aCompleter.planning.slice(0, 6).map((p) => (
                     <div
                       key={p.id}
-                      className="sheet-row is-hold"
+                      className="sheet-row sheet-row-action is-hold clickable"
+                      onClick={() => openEditTerrain(p)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openEditTerrain(p);
+                        }
+                      }}
                     >
-                      <div className="sheet-row-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                        <strong>{p.nom}</strong>
-                        <span className="text-muted text-sm">{p.poste} · {formatDateFr(p.date_debut)}</span>
+                      <div className="sheet-row-main" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                        <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <span className={`badge ${getPosteBadgeClass(p.poste)}`}>{p.poste}</span>
+                          <strong>{p.nom}</strong>
+                        </div>
+                        <div className="flex-row text-muted text-sm" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <span>{p.date_debut ? formatDateFr(p.date_debut) : 'Date à définir'}</span>
+                          <span>·</span>
+                          {p.equipe.length > 0 ? (
+                            p.equipe.map((m) => (
+                              <span key={m} className="badge">
+                                {m}
+                              </span>
+                            ))
+                          ) : (
+                            <span>Équipe non assignée</span>
+                          )}
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-sm sheet-row-pill"
-                        onClick={() => togglePrevenu(p.id, p.prevenu)}
-                      >
-                        {p.prevenu ? 'Prévenu' : 'Marquer prévenu'}
-                      </button>
+                      <div className="flex-row" style={{ gap: 4, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="btn btn-sm sheet-row-pill"
+                          onClick={() => togglePrevenu(p.id, p.prevenu)}
+                        >
+                          {p.prevenu ? 'Prévenu' : 'Marquer prévenu'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => openEditTerrain(p)}
+                          title="Modifier ce créneau"
+                          aria-label={`Modifier ${p.nom}`}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleDeletePlanningItem(p)}
+                          title="Supprimer ce créneau"
+                          aria-label={`Supprimer ${p.nom}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </>
@@ -548,9 +629,17 @@ export function DashboardPage({
               <CalendarDays size={16} />
               Planning Fab &amp; Pose à venir ({data.planningSemaine.length})
             </h2>
-            <button type="button" className="btn btn-sm" onClick={() => onNavigate('planning')}>
-              Planning complet
-            </button>
+            <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-sm" onClick={() => openCreateTerrain('Pose')}>
+                <Plus size={14} /> Créneau
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setEquipeModalOpen(true)}>
+                <Users size={14} /> Équipe
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('planning')}>
+                Planning complet
+              </button>
+            </div>
           </div>
           <div className="table-wrap">
             {data.planningSemaine.length === 0 ? (
@@ -564,11 +653,12 @@ export function DashboardPage({
                     <th className="col-hide-sm">Dates</th>
                     <th className="col-hide-sm">Équipe</th>
                     <th style={{ textAlign: 'right' }}>Prévenu</th>
+                    <th style={{ textAlign: 'right' }}></th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.planningSemaine.slice(0, 8).map((p) => (
-                    <tr key={p.id}>
+                    <tr key={p.id} className="clickable" onClick={() => openEditTerrain(p)}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{p.nom}</div>
                         <div className="text-muted text-sm">{p.semaine_label}</div>
@@ -578,7 +668,11 @@ export function DashboardPage({
                             {formatDateFr(p.date_debut)}
                             {p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : ''}
                           </span>
-                          {p.equipe.length > 0 && <span className="text-muted text-sm">{p.equipe.join(', ')}</span>}
+                          {p.equipe.map((m) => (
+                            <span key={m} className="badge">
+                              {m}
+                            </span>
+                          ))}
                         </div>
                       </td>
                       <td className="col-hide-sm">
@@ -588,14 +682,46 @@ export function DashboardPage({
                         {formatDateFr(p.date_debut)}
                         {p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : ''}
                       </td>
-                      <td className="text-sm col-hide-sm">{p.equipe.join(', ') || '—'}</td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td className="text-sm col-hide-sm">
+                        <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                          {p.equipe.length > 0 ? (
+                            p.equipe.map((m) => (
+                              <span key={m} className="badge">
+                                {m}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </div>
+                      </td>
+                      <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={p.prevenu}
                           onChange={() => togglePrevenu(p.id, p.prevenu)}
                           aria-label={`Prévenu pour ${p.nom}`}
                         />
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => openEditTerrain(p)}
+                          title="Modifier ce créneau"
+                          aria-label={`Modifier ${p.nom}`}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleDeletePlanningItem(p)}
+                          title="Supprimer ce créneau"
+                          aria-label={`Supprimer ${p.nom}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -626,6 +752,31 @@ export function DashboardPage({
         onUpdated={load}
         onOpenPlanningBureau={() => (onOpenPlanningBureau ? onOpenPlanningBureau() : onNavigate('planning'))}
         onNavigateChantier={(chId) => onNavigate('chantiers', chId)}
+      />
+
+      <TerrainPlanningModal
+        open={terrainModal.open}
+        item={terrainModal.item}
+        defaultPoste={terrainModal.defaultPoste}
+        chantiers={chantiers}
+        equipe={config.equipe}
+        onClose={() => setTerrainModal((prev) => ({ ...prev, open: false, item: null }))}
+        onSaved={load}
+        onEquipeChange={(nextEquipe, planningChanged) => {
+          onEquipeChange(nextEquipe, planningChanged);
+          if (planningChanged) load();
+        }}
+        onNavigateChantier={(chId) => onNavigate('chantiers', chId)}
+      />
+
+      <EquipeManagerModal
+        open={equipeModalOpen}
+        equipe={config.equipe}
+        onClose={() => setEquipeModalOpen(false)}
+        onEquipeChange={(nextEquipe, planningChanged) => {
+          onEquipeChange(nextEquipe, planningChanged);
+          if (planningChanged) load();
+        }}
       />
     </div>
   );

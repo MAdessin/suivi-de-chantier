@@ -8,21 +8,23 @@ import {
   Layers,
   PackagePlus,
   Paperclip,
+  Pencil,
   Plus,
   Printer,
   Receipt,
   Sparkles,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import {
   createChantier,
   createCommande,
-  createPlanning,
   createTache,
   deleteAttachment,
   deleteChantier,
+  deletePlanning,
   downloadBcAssets,
   formatDateFr,
   formatEuro,
@@ -35,20 +37,25 @@ import {
   updateTache,
   uploadAttachment,
 } from '../api/client';
+import { BureauRdvDetailModal } from '../components/BureauRdvDetailModal';
+import { EquipeManagerModal } from '../components/EquipeManagerModal';
+import { TerrainPlanningModal } from '../components/TerrainPlanningModal';
 import { getPosteBadgeClass, JALONS_CHANTIER } from '../lib/domain';
 import { printTachesList } from '../lib/printTaches';
 import { useToast } from '../components/ToastProvider';
-import type { AppConfig, Chantier, ChantierDetail, Commande, PieceJointe } from '../types';
+import type { AppConfig, Chantier, ChantierDetail, Commande, PieceJointe, PlanningItem } from '../types';
 
 interface ChantiersPageProps {
   mode: 'actifs' | 'archives';
   config: AppConfig;
+  allChantiers: Chantier[];
   initialEtatFilter?: string;
   initialSelectedId?: number | null;
   onClearInitialSelected?: () => void;
   onOpenBonForChantier: (chantierId: number, editing?: Commande) => void;
   onOpenTache: (tacheId: number) => void;
   onRefreshCounts: () => void;
+  onEquipeChange: (nextEquipe: string[], planningChanged?: boolean) => void;
 }
 
 const ETAT_TONE: Record<string, string> = {
@@ -65,12 +72,14 @@ const ETAT_TONE: Record<string, string> = {
 export function ChantiersPage({
   mode,
   config,
+  allChantiers,
   initialEtatFilter = 'Tous',
   initialSelectedId = null,
   onClearInitialSelected,
   onOpenBonForChantier,
   onOpenTache,
   onRefreshCounts,
+  onEquipeChange,
 }: ChantiersPageProps) {
   const { notify } = useToast();
   const [chantiers, setChantiers] = useState<Chantier[]>([]);
@@ -98,13 +107,19 @@ export function ChantiersPage({
 
   const [quickCmd, setQuickCmd] = useState({ article: '', fournisseur: 'Installux', destination: 'Fab', date_livraison: '' });
   const [quickTask, setQuickTask] = useState({ titre: '', type: 'Plans', date_limite: '' });
-  const [quickPlan, setQuickPlan] = useState<{ open: boolean; poste: 'Fabrication' | 'Pose' | 'Bureau'; date_debut: string; date_fin: string; equipe: string[] }>({
+  const [terrainModal, setTerrainModal] = useState<{
+    open: boolean;
+    item: PlanningItem | null;
+    defaultPoste: 'Fabrication' | 'Pose';
+    defaultChantier: { id: number; numero?: string | null; designation: string } | null;
+  }>({
     open: false,
-    poste: 'Pose',
-    date_debut: '',
-    date_fin: '',
-    equipe: [],
+    item: null,
+    defaultPoste: 'Pose',
+    defaultChantier: null,
   });
+  const [equipeModalOpen, setEquipeModalOpen] = useState(false);
+  const [selectedBureauRdv, setSelectedBureauRdv] = useState<PlanningItem | null>(null);
 
   useEffect(() => {
     setEtatFilter(initialEtatFilter);
@@ -143,11 +158,13 @@ export function ChantiersPage({
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelected(null);
+      if (e.key === 'Escape' && !terrainModal.open && !equipeModalOpen && !selectedBureauRdv) {
+        setSelected(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected]);
+  }, [selected, terrainModal.open, equipeModalOpen, selectedBureauRdv]);
 
   useEffect(() => {
     if (initialSelectedId) {
@@ -288,20 +305,42 @@ export function ChantiersPage({
     }
   };
 
-  const handleQuickPlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selected) return;
-    await createPlanning({
-      chantier_id: selected.id,
-      poste: quickPlan.poste,
-      date_debut: quickPlan.date_debut || null,
-      date_fin: quickPlan.date_fin || quickPlan.date_debut || null,
-      equipe: quickPlan.poste === 'Bureau' ? [] : quickPlan.equipe,
-      prevenu: quickPlan.poste === 'Bureau',
+  const refreshPlanningViews = async () => {
+    await load();
+    if (selected) {
+      await loadDetail(selected.id);
+    }
+  };
+
+  const openCreateTerrain = (
+    poste: 'Fabrication' | 'Pose',
+    ch: { id: number; numero?: string | null; designation: string }
+  ) => {
+    setTerrainModal({
+      open: true,
+      item: null,
+      defaultPoste: poste,
+      defaultChantier: ch,
     });
-    setQuickPlan({ open: false, poste: 'Pose', date_debut: '', date_fin: '', equipe: [] });
-    await Promise.all([load(), loadDetail(selected.id)]);
-    notify('Créneau planifié');
+  };
+
+  const openEditTerrain = (
+    item: PlanningItem,
+    ch?: { id: number; numero?: string | null; designation: string } | null
+  ) => {
+    setTerrainModal({
+      open: true,
+      item,
+      defaultPoste: item.poste === 'Fabrication' ? 'Fabrication' : 'Pose',
+      defaultChantier: ch || null,
+    });
+  };
+
+  const handleDeletePlanningItem = async (item: PlanningItem) => {
+    if (!confirm('Supprimer ce créneau ?')) return;
+    await deletePlanning(item.id);
+    await refreshPlanningViews();
+    notify('Créneau supprimé', 'info');
   };
 
   const handleUploadDoc = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -480,15 +519,48 @@ export function ChantiersPage({
                             ))}
                           </div>
                         </td>
-                        <td className="text-sm">
-                          {(ch.planning || []).map((p) => (
-                            <div key={p.id} className="tabular">
-                              <span className={`badge ${p.poste === 'Fabrication' ? 'purple' : 'blue'}`} style={{ marginRight: 4 }}>
-                                {p.poste === 'Fabrication' ? 'Fab' : 'Pose'}
-                              </span>
-                              {formatDateFr(p.date_debut)}
-                            </div>
-                          ))}
+                        <td className="text-sm" onClick={(e) => e.stopPropagation()}>
+                          <div className="planning-cell-list">
+                            {(ch.planning || []).map((p) => {
+                              const isBureau = p.poste === 'Bureau';
+                              const shortLabel = isBureau
+                                ? 'Bureau'
+                                : p.poste === 'Fabrication'
+                                  ? 'Fab'
+                                  : 'Pose';
+                              const badgeTone = isBureau
+                                ? 'amber'
+                                : p.poste === 'Fabrication'
+                                  ? 'purple'
+                                  : 'blue';
+                              const tooltip = isBureau
+                                ? p.nom
+                                : `${p.poste}${p.equipe.length ? ` · ${p.equipe.join(', ')}` : ''}`;
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  className="planning-pill-btn tabular"
+                                  title={tooltip}
+                                  onClick={() =>
+                                    isBureau ? setSelectedBureauRdv(p) : openEditTerrain(p, ch)
+                                  }
+                                >
+                                  <span className={`badge ${badgeTone}`}>{shortLabel}</span>
+                                  <span>{formatDateFr(p.date_debut)}</span>
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm planning-cell-add"
+                              title="Planifier un créneau Fab/Pose"
+                              aria-label={`Planifier un créneau pour ${ch.designation}`}
+                              onClick={() => openCreateTerrain('Pose', ch)}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
                         </td>
                         <td style={{ textAlign: 'right' }} className="tabular">
                           {formatEuro(ch.montant_marche)}
@@ -771,7 +843,7 @@ export function ChantiersPage({
                   className="btn btn-sm"
                   onClick={() => {
                     setDrawerTab('planning');
-                    setQuickPlan({ ...quickPlan, open: true, poste: 'Fabrication' });
+                    openCreateTerrain('Fabrication', selected);
                   }}
                 >
                   <CalendarPlus size={14} /> + Planning Fab
@@ -781,7 +853,7 @@ export function ChantiersPage({
                   className="btn btn-sm"
                   onClick={() => {
                     setDrawerTab('planning');
-                    setQuickPlan({ ...quickPlan, open: true, poste: 'Pose' });
+                    openCreateTerrain('Pose', selected);
                   }}
                 >
                   <CalendarPlus size={14} /> + Planning Pose
@@ -979,102 +1051,151 @@ export function ChantiersPage({
 
               {drawerTab === 'planning' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {quickPlan.open && (
-                    <form className="panel" style={{ padding: 12 }} onSubmit={handleQuickPlan}>
-                      <div className="grid-3">
-                        <select
-                          className="select"
-                          value={quickPlan.poste}
-                          onChange={(e) => setQuickPlan({ ...quickPlan, poste: e.target.value as 'Fabrication' | 'Pose' | 'Bureau' })}
-                        >
-                          <option value="Fabrication">Fabrication</option>
-                          <option value="Pose">Pose</option>
-                          <option value="Bureau">Bureau</option>
-                        </select>
-                        <input className="input" type="date" value={quickPlan.date_debut} onChange={(e) => setQuickPlan({ ...quickPlan, date_debut: e.target.value })} />
-                        <input className="input" type="date" value={quickPlan.date_fin} onChange={(e) => setQuickPlan({ ...quickPlan, date_fin: e.target.value })} />
-                      </div>
-                      <div className="flex-row" style={{ flexWrap: 'wrap', marginTop: 8 }}>
-                        {config.equipe.map((person) => {
-                          const checked = quickPlan.equipe.includes(person);
-                          return (
-                            <label key={person} className="badge" style={{ cursor: 'pointer' }}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() =>
-                                  setQuickPlan({
-                                    ...quickPlan,
-                                    equipe: checked ? quickPlan.equipe.filter((x) => x !== person) : [...quickPlan.equipe, person],
-                                  })
-                                }
-                              />
-                              {person}
-                            </label>
-                          );
-                        })}
-                      </div>
-                      <div className="flex-row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-                        <button type="button" className="btn btn-sm" onClick={() => setQuickPlan({ ...quickPlan, open: false })}>Annuler</button>
-                        <button type="submit" className="btn btn-primary btn-sm">Enregistrer créneau</button>
-                      </div>
-                    </form>
-                  )}
+                  <div className="flex-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => openCreateTerrain('Fabrication', selected)}
+                      >
+                        <Plus size={14} /> Créneau Fab
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => openCreateTerrain('Pose', selected)}
+                      >
+                        <Plus size={14} /> Créneau Pose
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setEquipeModalOpen(true)}
+                    >
+                      <Users size={14} /> Gérer l’équipe
+                    </button>
+                  </div>
 
                   {selected.planning.length === 0 ? (
                     <div className="empty-state">Aucun créneau planifié.</div>
                   ) : (
-                    selected.planning.map((p) => (
-                      <div key={p.id} className="panel" style={{ padding: 10 }}>
-                        <div className="flex-between">
-                          <div>
-                            <span className={`badge ${getPosteBadgeClass(p.poste)}`} style={{ marginRight: 6 }}>
-                              {p.poste}
-                            </span>
-                            <strong className="tabular">{formatDateFr(p.date_debut)}{p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : ''}</strong>
-                            {p.poste === 'Bureau' && p.bureauMeta?.horaireLabel && (
-                              <span className="badge neutral" style={{ marginLeft: 6 }}>
-                                {p.bureauMeta.horaireLabel}
+                    selected.planning.map((p) => {
+                      const isBureau = p.poste === 'Bureau';
+                      return (
+                        <div
+                          key={p.id}
+                          className="panel planning-card-clickable clickable"
+                          style={{ padding: 10 }}
+                          onClick={() =>
+                            isBureau ? setSelectedBureauRdv(p) : openEditTerrain(p, selected)
+                          }
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              if (isBureau) {
+                                setSelectedBureauRdv(p);
+                              } else {
+                                openEditTerrain(p, selected);
+                              }
+                            }
+                          }}
+                        >
+                          <div className="flex-between" style={{ gap: 8 }}>
+                            <div>
+                              <span className={`badge ${getPosteBadgeClass(p.poste)}`} style={{ marginRight: 6 }}>
+                                {p.poste}
                               </span>
-                            )}
-                            <span className="text-muted text-sm"> ({p.semaine_label})</span>
-                          </div>
-                          {p.poste !== 'Bureau' && (
-                            <label className="flex-row text-sm">
-                              <input
-                                type="checkbox"
-                                checked={p.prevenu}
-                                onChange={async () => {
-                                  await updatePlanning(p.id, { prevenu: !p.prevenu });
-                                  loadDetail(selected.id);
-                                }}
-                              />
-                              Prévenu
-                            </label>
-                          )}
-                        </div>
-                        {p.poste === 'Bureau' ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-                            <div className="text-sm" style={{ fontWeight: 600 }}>{p.nom}</div>
-                            {p.bureauMeta?.lieu && (
-                              <div className="text-muted text-sm">{p.bureauMeta.lieu}</div>
-                            )}
-                            {p.bureauMeta?.notes && (
-                              <div className="bureau-notes-preview is-compact">{p.bureauMeta.notes}</div>
-                            )}
-                            {p.bureauMeta && p.bureauMeta.piecesJointes.length > 0 && (
-                              <div className="text-muted text-sm">
-                                PJ : {p.bureauMeta.piecesJointes.join(', ')}
+                              <strong className="tabular">
+                                {formatDateFr(p.date_debut)}
+                                {p.date_fin && p.date_fin !== p.date_debut ? ` → ${formatDateFr(p.date_fin)}` : ''}
+                              </strong>
+                              {isBureau && p.bureauMeta?.horaireLabel && (
+                                <span className="badge neutral" style={{ marginLeft: 6 }}>
+                                  {p.bureauMeta.horaireLabel}
+                                </span>
+                              )}
+                              <span className="text-muted text-sm"> ({p.semaine_label})</span>
+                            </div>
+                            {!isBureau && (
+                              <div className="flex-row" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                                <label className="flex-row text-sm" style={{ cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={p.prevenu}
+                                    onChange={async () => {
+                                      await updatePlanning(p.id, { prevenu: !p.prevenu });
+                                      await refreshPlanningViews();
+                                    }}
+                                  />
+                                  Prévenu
+                                </label>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => openEditTerrain(p, selected)}
+                                  title="Modifier ce créneau"
+                                  aria-label={`Modifier ${p.nom}`}
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => handleDeletePlanningItem(p)}
+                                  title="Supprimer ce créneau"
+                                  aria-label={`Supprimer ${p.nom}`}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
                               </div>
                             )}
                           </div>
-                        ) : (
-                          <div className="text-muted text-sm" style={{ marginTop: 4 }}>
-                            Équipe : {p.equipe.join(', ') || 'Non assignée'}
-                          </div>
-                        )}
-                      </div>
-                    ))
+                          {isBureau ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                              <div className="text-sm" style={{ fontWeight: 600 }}>{p.nom}</div>
+                              {p.bureauMeta?.lieu && (
+                                <div className="text-muted text-sm">{p.bureauMeta.lieu}</div>
+                              )}
+                              {p.bureauMeta?.notes && (
+                                <div className="bureau-notes-preview is-compact">{p.bureauMeta.notes}</div>
+                              )}
+                              {p.bureauMeta && p.bureauMeta.piecesJointes.length > 0 && (
+                                <div className="text-muted text-sm">
+                                  PJ : {p.bureauMeta.piecesJointes.join(', ')}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                              {p.nom && (
+                                <div className="text-sm" style={{ fontWeight: 600 }}>
+                                  {p.nom}
+                                </div>
+                              )}
+                              <div className="flex-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                                {p.equipe.length > 0 ? (
+                                  p.equipe.map((m) => (
+                                    <span key={m} className="badge">
+                                      {m}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-muted text-sm">Équipe non assignée</span>
+                                )}
+                              </div>
+                              {p.commentaire?.trim() && (
+                                <div className="text-muted text-sm" style={{ whiteSpace: 'pre-line' }}>
+                                  {p.commentaire}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               )}
@@ -1226,6 +1347,38 @@ export function ChantiersPage({
           </div>
         </div>
       )}
+      <TerrainPlanningModal
+        open={terrainModal.open}
+        item={terrainModal.item}
+        defaultPoste={terrainModal.defaultPoste}
+        defaultChantierId={terrainModal.defaultChantier?.id ?? null}
+        extraChantier={terrainModal.defaultChantier}
+        chantiers={allChantiers.length > 0 ? allChantiers : chantiers}
+        equipe={config.equipe}
+        onClose={() => setTerrainModal((prev) => ({ ...prev, open: false, item: null }))}
+        onSaved={refreshPlanningViews}
+        onEquipeChange={(nextEquipe, planningChanged) => {
+          onEquipeChange(nextEquipe, planningChanged);
+          if (planningChanged) refreshPlanningViews();
+        }}
+      />
+
+      <EquipeManagerModal
+        open={equipeModalOpen}
+        equipe={config.equipe}
+        onClose={() => setEquipeModalOpen(false)}
+        onEquipeChange={(nextEquipe, planningChanged) => {
+          onEquipeChange(nextEquipe, planningChanged);
+          if (planningChanged) refreshPlanningViews();
+        }}
+      />
+
+      <BureauRdvDetailModal
+        item={selectedBureauRdv}
+        chantiers={allChantiers.length > 0 ? allChantiers : chantiers}
+        onClose={() => setSelectedBureauRdv(null)}
+        onUpdated={refreshPlanningViews}
+      />
     </div>
   );
 }

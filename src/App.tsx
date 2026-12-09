@@ -4,7 +4,9 @@ import {
   getAppConfig,
   getGlobalSidebarCounts,
   listChantiers,
+  loadEquipe,
 } from './api/client';
+import { EQUIPE } from './lib/domain';
 import { AuthGate } from './components/AuthGate';
 import { BonDeCommandeModal } from './components/BonDeCommandeModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -51,7 +53,8 @@ function AppShell({ userEmail }: { userEmail: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const activeTab = pathToTab(location.pathname);
-  const config = useMemo(() => getAppConfig(), []);
+  const [equipe, setEquipe] = useState<string[]>(() => [...EQUIPE]);
+  const config = useMemo(() => ({ ...getAppConfig(), equipe }), [equipe]);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickTacheOpen, setQuickTacheOpen] = useState(false);
@@ -76,12 +79,21 @@ function AppShell({ userEmail }: { userEmail: string }) {
   const [refreshTick, setRefreshTick] = useState(0);
 
   const loadGlobal = async () => {
-    const [chList, sidebarCounts] = await Promise.all([
+    const [chList, sidebarCounts, equipeList] = await Promise.all([
       listChantiers({ archive: 'Actif' }),
       getGlobalSidebarCounts(),
+      loadEquipe(),
     ]);
     setChantiers(chList);
     setCounts(sidebarCounts);
+    setEquipe(equipeList);
+  };
+
+  const handleEquipeChange = (nextEquipe: string[], planningChanged?: boolean) => {
+    setEquipe(nextEquipe);
+    if (planningChanged) {
+      loadGlobal();
+    }
   };
 
   useEffect(() => {
@@ -139,6 +151,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               onOpenNewTache={() => setQuickTacheOpen(true)}
               onOpenPlanningBureau={() => navigate('/planning?section=bureau')}
               onRefreshCounts={loadGlobal}
+              onEquipeChange={handleEquipeChange}
             />
           }
         />
@@ -149,6 +162,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               key={`ch-actifs-${refreshTick}`}
               mode="actifs"
               config={config}
+              allChantiers={chantiers}
               initialEtatFilter={chantierEtatFilter}
               initialSelectedId={selectedChantierId}
               onClearInitialSelected={() => setSelectedChantierId(null)}
@@ -157,6 +171,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               }
               onOpenTache={(tacheId) => handleNavigate('taches', tacheId)}
               onRefreshCounts={loadGlobal}
+              onEquipeChange={handleEquipeChange}
             />
           }
         />
@@ -167,6 +182,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               key={`ch-archives-${refreshTick}`}
               mode="archives"
               config={config}
+              allChantiers={chantiers}
               initialSelectedId={selectedChantierId}
               onClearInitialSelected={() => setSelectedChantierId(null)}
               onOpenBonForChantier={(chantierId, editing) =>
@@ -174,6 +190,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               }
               onOpenTache={(tacheId) => handleNavigate('taches', tacheId)}
               onRefreshCounts={loadGlobal}
+              onEquipeChange={handleEquipeChange}
             />
           }
         />
@@ -211,6 +228,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               config={config}
               chantiers={chantiers}
               onNavigateChantier={(chId) => handleNavigate('chantiers', chId)}
+              onEquipeChange={handleEquipeChange}
             />
           }
         />

@@ -511,7 +511,14 @@ export async function listChantiers(opts?: {
         (a.date_livraison || '9999-12-31').localeCompare(b.date_livraison || '9999-12-31')
       );
     const planning = (ch.planning || [])
-      .map(enrichPlanning)
+      .map((p: any) =>
+        enrichPlanning({
+          ...p,
+          chantier_numero: ch.numero,
+          chantier_designation: ch.designation,
+          chantier_etat: ch.etat,
+        })
+      )
       .sort((a: PlanningItem, b: PlanningItem) =>
         (a.date_debut || '9999-12-31').localeCompare(b.date_debut || '9999-12-31')
       );
@@ -578,7 +585,14 @@ export async function getChantierDetail(id: number): Promise<ChantierDetail> {
     .sort(compareCreatedDesc);
 
   const planning = (ch.planning || [])
-    .map(enrichPlanning)
+    .map((p: any) =>
+      enrichPlanning({
+        ...p,
+        chantier_numero: ch.numero,
+        chantier_designation: ch.designation,
+        chantier_etat: ch.etat,
+      })
+    )
     .sort((a: PlanningItem, b: PlanningItem) =>
       (a.date_debut || '9999-12-31').localeCompare(b.date_debut || '9999-12-31')
     );
@@ -920,6 +934,138 @@ export async function updatePlanning(id: number, patch: Record<string, any>): Pr
 
 export async function deletePlanning(id: number): Promise<void> {
   throwIfError(await supabase.from('planning').delete().eq('id', id));
+}
+
+// --- Équipe Fab / Pose (persistée dans bc-assets/equipe.json) ---
+const EQUIPE_STORAGE_PATH = 'equipe.json';
+
+export function sanitizeEquipeList(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of list) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push(trimmed);
+  }
+  return clean;
+}
+
+export async function loadEquipe(): Promise<string[]> {
+  try {
+    const { data, error } = await supabase.storage
+      .from('bc-assets')
+      .createSignedUrl(EQUIPE_STORAGE_PATH, 60);
+    if (error || !data?.signedUrl) {
+      return [...EQUIPE];
+    }
+    const resp = await fetch(data.signedUrl, { cache: 'no-store' });
+    if (!resp.ok) {
+      return [...EQUIPE];
+    }
+    const parsed = await resp.json();
+    const rawList = Array.isArray(parsed) ? parsed : parsed?.membres;
+    const clean = sanitizeEquipeList(rawList);
+    return clean.length > 0 || Array.isArray(rawList) ? clean : [...EQUIPE];
+  } catch {
+    return [...EQUIPE];
+  }
+}
+
+export async function saveEquipe(membres: string[]): Promise<string[]> {
+  const clean = sanitizeEquipeList(membres);
+  const blob = new Blob([JSON.stringify({ membres: clean }, null, 2)], {
+    type: 'application/json',
+  });
+  const { error } = await supabase.storage.from('bc-assets').upload(EQUIPE_STORAGE_PATH, blob, {
+    contentType: 'application/json',
+    upsert: true,
+    cacheControl: '0',
+  });
+  if (error) throw new Error(error.message);
+  return clean;
+}
+
+export async function addEquipeMember(current: string[], name: string): Promise<string[]> {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) throw new Error('Le nom de la personne ne peut pas être vide.');
+  const exists = current.some((m) => m.trim().toLowerCase() === cleanName.toLowerCase());
+  if (exists) throw new Error(`« ${cleanName} » est déjà dans l'équipe.`);
+  return saveEquipe([...current, cleanName]);
+}
+
+export async function renameEquipeMember(
+  current: string[],
+  oldName: string,
+  newName: string
+): Promise<{ equipe: string[]; updatedSlotsCount: number }> {
+  const cleanOld = String(oldName || '').trim();
+  const cleanNew = String(newName || '').trim();
+  if (!cleanNew) throw new Error('Le nom ne peut pas être vide.');
+
+  const duplicate = current.some(
+    (m) => m !== oldName && m.trim().toLowerCase() === cleanNew.toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error(`« ${cleanNew} » existe déjà dans l'équipe.`);
+  }
+
+  const nextList = current.map((m) => (m === oldName ? cleanNew : m));
+  const saved = await saveEquipe(nextList);
+
+  let updatedSlotsCount = 0;
+  if (cleanOld && cleanNew !== oldName) {
+    const { data: rows, error } = await supabase
+      .from('planning')
+      .select('id, equipe')
+      .contains('equipe', [oldName]);
+    if (error) throw new Error(error.message);
+
+    for (const row of rows || []) {
+      const currentMembers: string[] = Array.isArray(row.equipe) ? row.equipe : [];
+      const updatedMembers = sanitizeEquipeList(
+        currentMembers.map((m) => (m === oldName ? cleanNew : m))
+      );
+      throwIfError(
+        await supabase.from('planning').update({ equipe: updatedMembers }).eq('id', row.id)
+      );
+      updatedSlotsCount += 1;
+    }
+  }
+
+  return { equipe: saved, updatedSlotsCount };
+}
+
+export async function deleteEquipeMember(
+  current: string[],
+  name: string,
+  opts?: { removeFromPlanning?: boolean }
+): Promise<{ equipe: string[]; updatedSlotsCount: number }> {
+  const nextList = current.filter((m) => m !== name);
+  const saved = await saveEquipe(nextList);
+
+  let updatedSlotsCount = 0;
+  if (opts?.removeFromPlanning) {
+    const { data: rows, error } = await supabase
+      .from('planning')
+      .select('id, equipe')
+      .contains('equipe', [name]);
+    if (error) throw new Error(error.message);
+
+    for (const row of rows || []) {
+      const currentMembers: string[] = Array.isArray(row.equipe) ? row.equipe : [];
+      const updatedMembers = currentMembers.filter((m) => m !== name);
+      throwIfError(
+        await supabase.from('planning').update({ equipe: updatedMembers }).eq('id', row.id)
+      );
+      updatedSlotsCount += 1;
+    }
+  }
+
+  return { equipe: saved, updatedSlotsCount };
 }
 
 // --- Tâches ---
