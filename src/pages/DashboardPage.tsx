@@ -46,6 +46,7 @@ interface DashboardPageProps {
   onOpenPlanningBureau?: () => void;
   onRefreshCounts: () => void;
   onEquipeChange: (nextEquipe: string[], planningChanged?: boolean) => void;
+  onFournisseursChange: (nextFournisseurs: string[], commandesChanged?: boolean) => void;
 }
 
 const ETAT_CODES: Record<string, string> = {
@@ -70,6 +71,7 @@ export function DashboardPage({
   onOpenPlanningBureau,
   onRefreshCounts,
   onEquipeChange,
+  onFournisseursChange,
 }: DashboardPageProps) {
   const { notify } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -743,6 +745,12 @@ export function DashboardPage({
         }}
         onEditBon={onEditBon}
         onNavigateChantier={(chId) => onNavigate('chantiers', chId)}
+        onFournisseursChange={(nextFournisseurs, commandesChanged) => {
+          onFournisseursChange(nextFournisseurs, commandesChanged);
+          if (commandesChanged) {
+            load();
+          }
+        }}
       />
 
       <BureauRdvDetailModal

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarCheck2, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
+import { CalendarCheck2, FileText, Pencil, Plus, Trash2, Truck, Upload, X } from 'lucide-react';
 import {
   createCommande,
   deleteCommande,
@@ -7,6 +7,9 @@ import {
   saveCommandeFromBon,
   updateCommande,
 } from '../api/client';
+import { CommandeDetailDrawer } from '../components/CommandeDetailDrawer';
+import { FournisseursManagerList } from '../components/FournisseursManagerList';
+import { FournisseursManagerModal } from '../components/FournisseursManagerModal';
 import { MODES_COMMANDE, normalizeCommandeMode } from '../lib/domain';
 import type { NavTab } from '../components/Layout';
 import { useToast } from '../components/ToastProvider';
@@ -17,8 +20,9 @@ interface CommandesPageProps {
   chantiers: Chantier[];
   onOpenNewBon: () => void;
   onEditBon: (cmd: Commande) => void;
-  onNavigate?: (tab: NavTab) => void;
+  onNavigate?: (tab: NavTab, targetId?: number) => void;
   onRefreshCounts: () => void;
+  onFournisseursChange: (nextFournisseurs: string[], commandesChanged?: boolean) => void;
 }
 
 export function CommandesPage({
@@ -28,18 +32,24 @@ export function CommandesPage({
   onEditBon,
   onNavigate,
   onRefreshCounts,
+  onFournisseursChange,
 }: CommandesPageProps) {
   const { notify } = useToast();
+  const defaultFournisseur = () =>
+    config.fournisseurs.includes('Installux') ? 'Installux' : config.fournisseurs[0] || '';
   const [commandes, setCommandes] = useState<Commande[]>([]);
   const [dest, setDest] = useState('Toutes');
   const [fournisseur, setFournisseur] = useState('Tous');
   const [statut, setStatut] = useState('Tous');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
+  const [fournisseursModalOpen, setFournisseursModalOpen] = useState(false);
+  const [showQuickFournisseursManager, setShowQuickFournisseursManager] = useState(false);
+  const [selectedCommande, setSelectedCommande] = useState<Commande | null>(null);
   const [form, setForm] = useState({
     chantier_id: '',
     article: '',
-    fournisseur: 'Installux',
+    fournisseur: defaultFournisseur(),
     destination: 'Fab',
     date_livraison: '',
     statut_livraison: 'En attente',
@@ -61,6 +71,29 @@ export function CommandesPage({
     load();
   }, [dest, fournisseur, statut, query]);
 
+  useEffect(() => {
+    if (fournisseur !== 'Tous' && !config.fournisseurs.includes(fournisseur)) {
+      setFournisseur('Tous');
+    }
+  }, [config.fournisseurs, fournisseur]);
+
+  const closeCreatingModal = () => {
+    setCreating(false);
+    setShowQuickFournisseursManager(false);
+  };
+
+  const openCreatingModal = () => {
+    setShowQuickFournisseursManager(false);
+    setForm((prev) => ({
+      ...prev,
+      fournisseur:
+        prev.fournisseur && config.fournisseurs.includes(prev.fournisseur)
+          ? prev.fournisseur
+          : defaultFournisseur(),
+    }));
+    setCreating(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.article.trim()) return;
@@ -69,8 +102,15 @@ export function CommandesPage({
       chantier_id: form.chantier_id ? Number(form.chantier_id) : null,
       date_livraison: form.date_livraison || null,
     });
-    setCreating(false);
-    setForm({ chantier_id: '', article: '', fournisseur: 'Installux', destination: 'Fab', date_livraison: '', statut_livraison: 'En attente' });
+    closeCreatingModal();
+    setForm({
+      chantier_id: '',
+      article: '',
+      fournisseur: defaultFournisseur(),
+      destination: 'Fab',
+      date_livraison: '',
+      statut_livraison: 'En attente',
+    });
     await load();
     onRefreshCounts();
     notify('Commande enregistrée');
@@ -125,7 +165,7 @@ export function CommandesPage({
           <button type="button" className="btn" onClick={() => jsonUploadRef.current?.click()}>
             <Upload size={15} /> Importer .json
           </button>
-          <button type="button" className="btn" onClick={() => setCreating(true)}>
+          <button type="button" className="btn" onClick={openCreatingModal}>
             <Plus size={15} /> Commande rapide
           </button>
           <button type="button" className="btn btn-primary" onClick={onOpenNewBon}>
@@ -149,6 +189,14 @@ export function CommandesPage({
           <option value="Tous">Tous fournisseurs</option>
           {config.fournisseurs.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setFournisseursModalOpen(true)}
+          title="Ajouter, renommer ou supprimer des fournisseurs"
+        >
+          <Truck size={14} /> Fournisseurs ({config.fournisseurs.length})
+        </button>
         <select className="select" value={statut} onChange={(e) => setStatut(e.target.value)}>
           <option value="Tous">Tous statuts</option>
           {config.statutsLivraison.map((s) => (
@@ -228,8 +276,17 @@ export function CommandesPage({
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setSelectedCommande(c)}
+                          title="Modifier la commande"
+                          aria-label={`Modifier ${c.article}`}
+                        >
+                          <Pencil size={14} />
+                        </button>
                         <button type="button" className="btn btn-sm" onClick={() => onEditBon(c)}>
-                          <FileText size={14} /> {c.has_bon ? 'Bon' : 'Éditer'}
+                          <FileText size={14} /> {c.has_bon ? 'Bon' : 'Créer bon'}
                         </button>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeCmd(c.id)} aria-label="Supprimer">
                           <Trash2 size={14} />
@@ -288,8 +345,17 @@ export function CommandesPage({
                   </select>
                 </div>
                 <div className="flex-row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setSelectedCommande(c)}
+                    title="Modifier la commande"
+                    aria-label={`Modifier ${c.article}`}
+                  >
+                    <Pencil size={14} />
+                  </button>
                   <button type="button" className="btn btn-sm" onClick={() => onEditBon(c)}>
-                    <FileText size={14} /> {c.has_bon ? 'Bon' : 'Éditer'}
+                    <FileText size={14} /> {c.has_bon ? 'Bon' : 'Créer bon'}
                   </button>
                 </div>
               </div>
@@ -299,11 +365,11 @@ export function CommandesPage({
       </div>
 
       {creating && (
-        <div className="modal-backdrop" onClick={() => setCreating(false)}>
+        <div className="modal-backdrop" onClick={closeCreatingModal}>
           <form className="modal-box" onClick={(e) => e.stopPropagation()} onSubmit={handleCreate}>
             <div className="modal-head">
               <h2>Commande rapide</h2>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreating(false)}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={closeCreatingModal}>
                 <X size={18} />
               </button>
             </div>
@@ -322,12 +388,26 @@ export function CommandesPage({
                 <input className="input" required placeholder="Ex. : Alu, Vitrage porte, BSO…" value={form.article} onChange={(e) => setForm({ ...form, article: e.target.value })} />
               </label>
               <div className="grid-2">
-                <label className="field">
-                  <span className="field-label">Fournisseur</span>
+                <div className="field">
+                  <div className="flex-between" style={{ gap: 6 }}>
+                    <span className="field-label">Fournisseur</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: '2px 6px', minHeight: 24, fontSize: 12 }}
+                      onClick={() => setShowQuickFournisseursManager((v) => !v)}
+                    >
+                      <Truck size={12} /> {showQuickFournisseursManager ? 'Masquer' : 'Gérer'}
+                    </button>
+                  </div>
                   <select className="select" value={form.fournisseur} onChange={(e) => setForm({ ...form, fournisseur: e.target.value })}>
+                    <option value="">— À renseigner —</option>
                     {config.fournisseurs.map((f) => <option key={f} value={f}>{f}</option>)}
+                    {form.fournisseur && !config.fournisseurs.includes(form.fournisseur) && (
+                      <option value={form.fournisseur}>{form.fournisseur}</option>
+                    )}
                   </select>
-                </label>
+                </div>
                 <label className="field">
                   <span className="field-label">Pour :</span>
                   <select className="select" value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })}>
@@ -335,6 +415,32 @@ export function CommandesPage({
                   </select>
                 </label>
               </div>
+              {showQuickFournisseursManager && (
+                <div className="panel" style={{ padding: 10 }}>
+                  <FournisseursManagerList
+                    compact
+                    fournisseurs={config.fournisseurs}
+                    onFournisseursChange={(nextFournisseurs, commandesChanged) => {
+                      onFournisseursChange(nextFournisseurs, commandesChanged);
+                      if (commandesChanged) {
+                        load();
+                        onRefreshCounts();
+                      }
+                    }}
+                    onFournisseurAdded={(name) => setForm((prev) => ({ ...prev, fournisseur: name }))}
+                    onFournisseurRenamed={(oldName, newName) =>
+                      setForm((prev) =>
+                        prev.fournisseur === oldName ? { ...prev, fournisseur: newName } : prev
+                      )
+                    }
+                    onFournisseurDeleted={(name) =>
+                      setForm((prev) =>
+                        prev.fournisseur === name ? { ...prev, fournisseur: '' } : prev
+                      )
+                    }
+                  />
+                </div>
+              )}
               <div className="grid-2">
                 <label className="field">
                   <span className="field-label">Date livraison / départ</span>
@@ -352,12 +458,55 @@ export function CommandesPage({
               </div>
             </div>
             <div className="modal-foot">
-              <button type="button" className="btn" onClick={() => setCreating(false)}>Annuler</button>
+              <button type="button" className="btn" onClick={closeCreatingModal}>Annuler</button>
               <button type="submit" className="btn btn-primary">Ajouter</button>
             </div>
           </form>
         </div>
       )}
+
+      <FournisseursManagerModal
+        open={fournisseursModalOpen}
+        fournisseurs={config.fournisseurs}
+        onClose={() => setFournisseursModalOpen(false)}
+        onFournisseursChange={(nextFournisseurs, commandesChanged) => {
+          onFournisseursChange(nextFournisseurs, commandesChanged);
+          if (commandesChanged) {
+            load();
+            onRefreshCounts();
+          }
+        }}
+        onFournisseurRenamed={(oldName, newName) =>
+          setForm((prev) =>
+            prev.fournisseur === oldName ? { ...prev, fournisseur: newName } : prev
+          )
+        }
+        onFournisseurDeleted={(name, cleared) => {
+          if (cleared) {
+            setForm((prev) => (prev.fournisseur === name ? { ...prev, fournisseur: '' } : prev));
+          }
+        }}
+      />
+
+      <CommandeDetailDrawer
+        commande={selectedCommande}
+        config={config}
+        chantiers={chantiers}
+        onClose={() => setSelectedCommande(null)}
+        onUpdated={() => {
+          load();
+          onRefreshCounts();
+        }}
+        onEditBon={onEditBon}
+        onNavigateChantier={(chId) => onNavigate?.('chantiers', chId)}
+        onFournisseursChange={(nextFournisseurs, commandesChanged) => {
+          onFournisseursChange(nextFournisseurs, commandesChanged);
+          if (commandesChanged) {
+            load();
+            onRefreshCounts();
+          }
+        }}
+      />
     </div>
   );
 }

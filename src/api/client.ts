@@ -1068,6 +1068,126 @@ export async function deleteEquipeMember(
   return { equipe: saved, updatedSlotsCount };
 }
 
+// --- Fournisseurs commandes (persistés dans bc-assets/fournisseurs.json) ---
+const FOURNISSEURS_STORAGE_PATH = 'fournisseurs.json';
+
+export function sanitizeFournisseursList(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of list) {
+    const trimmed = normalizeFournisseur(String(raw || ''));
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push(trimmed);
+  }
+  return clean;
+}
+
+export async function loadFournisseurs(): Promise<string[]> {
+  try {
+    const { data, error } = await supabase.storage
+      .from('bc-assets')
+      .createSignedUrl(FOURNISSEURS_STORAGE_PATH, 60);
+    if (error || !data?.signedUrl) {
+      return [...FOURNISSEURS];
+    }
+    const resp = await fetch(data.signedUrl, { cache: 'no-store' });
+    if (!resp.ok) {
+      return [...FOURNISSEURS];
+    }
+    const parsed = await resp.json();
+    const rawList = Array.isArray(parsed) ? parsed : parsed?.fournisseurs;
+    const clean = sanitizeFournisseursList(rawList);
+    return clean.length > 0 || Array.isArray(rawList) ? clean : [...FOURNISSEURS];
+  } catch {
+    return [...FOURNISSEURS];
+  }
+}
+
+export async function saveFournisseurs(fournisseurs: string[]): Promise<string[]> {
+  const clean = sanitizeFournisseursList(fournisseurs);
+  const blob = new Blob([JSON.stringify({ fournisseurs: clean }, null, 2)], {
+    type: 'application/json',
+  });
+  const { error } = await supabase.storage.from('bc-assets').upload(FOURNISSEURS_STORAGE_PATH, blob, {
+    contentType: 'application/json',
+    upsert: true,
+    cacheControl: '0',
+  });
+  if (error) throw new Error(error.message);
+  return clean;
+}
+
+export async function addFournisseur(current: string[], name: string): Promise<string[]> {
+  const cleanName = normalizeFournisseur(name);
+  if (!cleanName) throw new Error('Le nom du fournisseur ne peut pas être vide.');
+  const exists = current.some((f) => f.trim().toLowerCase() === cleanName.toLowerCase());
+  if (exists) throw new Error(`« ${cleanName} » existe déjà dans les fournisseurs.`);
+  return saveFournisseurs([...current, cleanName]);
+}
+
+export async function renameFournisseur(
+  current: string[],
+  oldName: string,
+  newName: string
+): Promise<{ fournisseurs: string[]; updatedCommandesCount: number }> {
+  const cleanOld = String(oldName || '').trim();
+  const cleanNew = normalizeFournisseur(newName);
+  if (!cleanNew) throw new Error('Le nom du fournisseur ne peut pas être vide.');
+
+  const duplicate = current.some(
+    (f) => f !== oldName && f.trim().toLowerCase() === cleanNew.toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error(`« ${cleanNew} » existe déjà dans les fournisseurs.`);
+  }
+
+  const nextList = current.map((f) => (f === oldName ? cleanNew : f));
+  const saved = await saveFournisseurs(nextList);
+
+  let updatedCommandesCount = 0;
+  if (cleanOld && cleanNew !== oldName) {
+    const rows =
+      throwIfError(
+        await supabase
+          .from('commandes')
+          .update({ fournisseur: cleanNew })
+          .eq('fournisseur', oldName)
+          .select('id')
+      ) || [];
+    updatedCommandesCount = rows.length;
+  }
+
+  return { fournisseurs: saved, updatedCommandesCount };
+}
+
+export async function deleteFournisseur(
+  current: string[],
+  name: string,
+  opts?: { clearFromCommandes?: boolean }
+): Promise<{ fournisseurs: string[]; updatedCommandesCount: number }> {
+  const nextList = current.filter((f) => f !== name);
+  const saved = await saveFournisseurs(nextList);
+
+  let updatedCommandesCount = 0;
+  if (opts?.clearFromCommandes) {
+    const rows =
+      throwIfError(
+        await supabase
+          .from('commandes')
+          .update({ fournisseur: '' })
+          .eq('fournisseur', name)
+          .select('id')
+      ) || [];
+    updatedCommandesCount = rows.length;
+  }
+
+  return { fournisseurs: saved, updatedCommandesCount };
+}
+
 // --- Tâches ---
 export async function listTaches(opts?: {
   statut?: string;

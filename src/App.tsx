@@ -5,8 +5,9 @@ import {
   getGlobalSidebarCounts,
   listChantiers,
   loadEquipe,
+  loadFournisseurs,
 } from './api/client';
-import { EQUIPE } from './lib/domain';
+import { EQUIPE, FOURNISSEURS } from './lib/domain';
 import { AuthGate } from './components/AuthGate';
 import { BonDeCommandeModal } from './components/BonDeCommandeModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -54,7 +55,8 @@ function AppShell({ userEmail }: { userEmail: string }) {
   const location = useLocation();
   const activeTab = pathToTab(location.pathname);
   const [equipe, setEquipe] = useState<string[]>(() => [...EQUIPE]);
-  const config = useMemo(() => ({ ...getAppConfig(), equipe }), [equipe]);
+  const [fournisseurs, setFournisseurs] = useState<string[]>(() => [...FOURNISSEURS]);
+  const config = useMemo(() => ({ ...getAppConfig(), equipe, fournisseurs }), [equipe, fournisseurs]);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickTacheOpen, setQuickTacheOpen] = useState(false);
@@ -79,19 +81,28 @@ function AppShell({ userEmail }: { userEmail: string }) {
   const [refreshTick, setRefreshTick] = useState(0);
 
   const loadGlobal = async () => {
-    const [chList, sidebarCounts, equipeList] = await Promise.all([
+    const [chList, sidebarCounts, equipeList, fournisseursList] = await Promise.all([
       listChantiers({ archive: 'Actif' }),
       getGlobalSidebarCounts(),
       loadEquipe(),
+      loadFournisseurs(),
     ]);
     setChantiers(chList);
     setCounts(sidebarCounts);
     setEquipe(equipeList);
+    setFournisseurs(fournisseursList);
   };
 
   const handleEquipeChange = (nextEquipe: string[], planningChanged?: boolean) => {
     setEquipe(nextEquipe);
     if (planningChanged) {
+      loadGlobal();
+    }
+  };
+
+  const handleFournisseursChange = (nextFournisseurs: string[], commandesChanged?: boolean) => {
+    setFournisseurs(nextFournisseurs);
+    if (commandesChanged) {
       loadGlobal();
     }
   };
@@ -152,6 +163,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               onOpenPlanningBureau={() => navigate('/planning?section=bureau')}
               onRefreshCounts={loadGlobal}
               onEquipeChange={handleEquipeChange}
+              onFournisseursChange={handleFournisseursChange}
             />
           }
         />
@@ -172,6 +184,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               onOpenTache={(tacheId) => handleNavigate('taches', tacheId)}
               onRefreshCounts={loadGlobal}
               onEquipeChange={handleEquipeChange}
+              onFournisseursChange={handleFournisseursChange}
             />
           }
         />
@@ -191,6 +204,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               onOpenTache={(tacheId) => handleNavigate('taches', tacheId)}
               onRefreshCounts={loadGlobal}
               onEquipeChange={handleEquipeChange}
+              onFournisseursChange={handleFournisseursChange}
             />
           }
         />
@@ -205,6 +219,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
               onEditBon={(cmd) => setBonModal({ open: true, chantierId: cmd.chantier_id, editing: cmd })}
               onNavigate={handleNavigate}
               onRefreshCounts={loadGlobal}
+              onFournisseursChange={handleFournisseursChange}
             />
           }
         />
@@ -302,6 +317,7 @@ function AppShell({ userEmail }: { userEmail: string }) {
         open={bonModal.open}
         onClose={() => setBonModal({ open: false, chantierId: null, editing: null })}
         chantiers={chantiers}
+        fournisseurs={config.fournisseurs}
         initialChantierId={bonModal.chantierId}
         editingCommande={bonModal.editing}
         onSaved={() => {

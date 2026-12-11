@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, FileText, Save, Trash2, X } from 'lucide-react';
+import { ExternalLink, FileText, Save, Trash2, Truck, X } from 'lucide-react';
 import { deleteCommande, updateCommande } from '../api/client';
 import {
   computeCommandeMeta,
@@ -7,6 +7,7 @@ import {
   normalizeCommandeMode,
   normalizeFournisseur,
 } from '../lib/domain';
+import { FournisseursManagerList } from './FournisseursManagerList';
 import { useToast } from './ToastProvider';
 import type { AppConfig, Chantier, Commande } from '../types';
 
@@ -18,6 +19,7 @@ interface CommandeDetailDrawerProps {
   onUpdated: () => void;
   onEditBon?: (cmd: Commande) => void;
   onNavigateChantier?: (chantierId: number) => void;
+  onFournisseursChange?: (nextFournisseurs: string[], commandesChanged?: boolean) => void;
 }
 
 export function CommandeDetailDrawer({
@@ -28,6 +30,7 @@ export function CommandeDetailDrawer({
   onUpdated,
   onEditBon,
   onNavigateChantier,
+  onFournisseursChange,
 }: CommandeDetailDrawerProps) {
   const { notify } = useToast();
   const [article, setArticle] = useState('');
@@ -39,6 +42,7 @@ export function CommandeDetailDrawer({
   const [statutLivraison, setStatutLivraison] = useState('En attente');
   const [delaiTexte, setDelaiTexte] = useState('');
   const [commentaire, setCommentaire] = useState('');
+  const [showFournisseursManager, setShowFournisseursManager] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -52,6 +56,7 @@ export function CommandeDetailDrawer({
     setStatutLivraison(normalizeCommandeMode(commande.statut_livraison));
     setDelaiTexte(commande.delai_texte || '');
     setCommentaire(commande.commentaire || '');
+    setShowFournisseursManager(false);
   }, [commande]);
 
   useEffect(() => {
@@ -217,8 +222,20 @@ export function CommandeDetailDrawer({
             </label>
 
             <div className="grid-2">
-              <label className="field">
-                <span className="field-label">Fournisseur</span>
+              <div className="field">
+                <div className="flex-between" style={{ gap: 6 }}>
+                  <span className="field-label">Fournisseur</span>
+                  {onFournisseursChange && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: '2px 6px', minHeight: 24, fontSize: 12 }}
+                      onClick={() => setShowFournisseursManager((v) => !v)}
+                    >
+                      <Truck size={12} /> {showFournisseursManager ? 'Masquer' : 'Gérer'}
+                    </button>
+                  )}
+                </div>
                 <select
                   className="select"
                   value={fournisseur}
@@ -232,7 +249,7 @@ export function CommandeDetailDrawer({
                     <option value={extraFournisseur}>{extraFournisseur}</option>
                   )}
                 </select>
-              </label>
+              </div>
 
               <label className="field">
                 <span className="field-label">Pour :</span>
@@ -247,6 +264,23 @@ export function CommandeDetailDrawer({
                 </select>
               </label>
             </div>
+
+            {showFournisseursManager && onFournisseursChange && (
+              <div className="panel" style={{ padding: 10 }}>
+                <FournisseursManagerList
+                  compact
+                  fournisseurs={config.fournisseurs}
+                  onFournisseursChange={onFournisseursChange}
+                  onFournisseurAdded={(name) => setFournisseur(name)}
+                  onFournisseurRenamed={(oldName, newName) => {
+                    if (fournisseur === oldName) setFournisseur(newName);
+                  }}
+                  onFournisseurDeleted={(name, cleared) => {
+                    if (cleared && fournisseur === name) setFournisseur('');
+                  }}
+                />
+              </div>
+            )}
 
             <div className="grid-2">
               <label className="field">

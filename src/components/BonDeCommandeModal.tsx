@@ -66,6 +66,7 @@ interface BonDeCommandeModalProps {
   open: boolean;
   onClose: () => void;
   chantiers: Chantier[];
+  fournisseurs?: string[];
   initialChantierId?: number | null;
   editingCommande?: Commande | null;
   defaultContact?: string;
@@ -76,6 +77,7 @@ export function BonDeCommandeModal({
   open,
   onClose,
   chantiers,
+  fournisseurs,
   initialChantierId,
   editingCommande,
   defaultContact,
@@ -636,10 +638,34 @@ export function BonDeCommandeModal({
                   <input className="input" maxLength={60} value={bon.contact} onChange={(e) => setBon({ ...bon, contact: e.target.value })} />
                 </label>
                 {customSupplier ? (
-                  <label className="field">
-                    <span className="field-label">Fournisseur et adresse</span>
+                  <div className="field">
+                    <div className="flex-between" style={{ gap: 6 }}>
+                      <span className="field-label">Fournisseur et adresse</span>
+                      {fournisseurs && fournisseurs.length > 0 && (
+                        <select
+                          className="select"
+                          aria-label="Pré-remplir un fournisseur"
+                          style={{ width: 'auto', minHeight: 24, padding: '1px 6px', fontSize: 12 }}
+                          value=""
+                          onChange={(e) => {
+                            const picked = e.target.value;
+                            if (!picked) return;
+                            const rest = bon.supplier.split('\n').slice(1);
+                            setBon({
+                              ...bon,
+                              supplier: rest.length > 0 ? [picked, ...rest].join('\n') : picked,
+                            });
+                          }}
+                        >
+                          <option value="">Pré-remplir…</option>
+                          {fournisseurs.map((f) => (
+                            <option key={f} value={f}>{f}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                     <textarea className="textarea" rows={2} value={bon.supplier} onChange={(e) => setBon({ ...bon, supplier: e.target.value })} />
-                  </label>
+                  </div>
                 ) : (
                   <div className="field">
                     <span className="field-label">Fournisseur fixe</span>

@@ -14,6 +14,7 @@ import {
   Receipt,
   Sparkles,
   Trash2,
+  Truck,
   Upload,
   Users,
   X,
@@ -39,6 +40,7 @@ import {
 } from '../api/client';
 import { BureauRdvDetailModal } from '../components/BureauRdvDetailModal';
 import { EquipeManagerModal } from '../components/EquipeManagerModal';
+import { FournisseursManagerModal } from '../components/FournisseursManagerModal';
 import { TerrainPlanningModal } from '../components/TerrainPlanningModal';
 import { getPosteBadgeClass, JALONS_CHANTIER } from '../lib/domain';
 import { printTachesList } from '../lib/printTaches';
@@ -56,6 +58,7 @@ interface ChantiersPageProps {
   onOpenTache: (tacheId: number) => void;
   onRefreshCounts: () => void;
   onEquipeChange: (nextEquipe: string[], planningChanged?: boolean) => void;
+  onFournisseursChange: (nextFournisseurs: string[], commandesChanged?: boolean) => void;
 }
 
 const ETAT_TONE: Record<string, string> = {
@@ -80,8 +83,11 @@ export function ChantiersPage({
   onOpenTache,
   onRefreshCounts,
   onEquipeChange,
+  onFournisseursChange,
 }: ChantiersPageProps) {
   const { notify } = useToast();
+  const defaultFournisseur = () =>
+    config.fournisseurs.includes('Installux') ? 'Installux' : config.fournisseurs[0] || '';
   const [chantiers, setChantiers] = useState<Chantier[]>([]);
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [etatFilter, setEtatFilter] = useState(initialEtatFilter);
@@ -105,8 +111,9 @@ export function ChantiersPage({
     createDessinTask: true,
   });
 
-  const [quickCmd, setQuickCmd] = useState({ article: '', fournisseur: 'Installux', destination: 'Fab', date_livraison: '' });
+  const [quickCmd, setQuickCmd] = useState({ article: '', fournisseur: defaultFournisseur(), destination: 'Fab', date_livraison: '' });
   const [quickTask, setQuickTask] = useState({ titre: '', type: 'Plans', date_limite: '' });
+  const [fournisseursModalOpen, setFournisseursModalOpen] = useState(false);
   const [terrainModal, setTerrainModal] = useState<{
     open: boolean;
     item: PlanningItem | null;
@@ -158,13 +165,13 @@ export function ChantiersPage({
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !terrainModal.open && !equipeModalOpen && !selectedBureauRdv) {
+      if (e.key === 'Escape' && !terrainModal.open && !equipeModalOpen && !fournisseursModalOpen && !selectedBureauRdv) {
         setSelected(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, terrainModal.open, equipeModalOpen, selectedBureauRdv]);
+  }, [selected, terrainModal.open, equipeModalOpen, fournisseursModalOpen, selectedBureauRdv]);
 
   useEffect(() => {
     if (initialSelectedId) {
@@ -266,7 +273,7 @@ export function ChantiersPage({
       ...quickCmd,
       date_livraison: quickCmd.date_livraison || null,
     });
-    setQuickCmd({ article: '', fournisseur: 'Installux', destination: 'Fab', date_livraison: '' });
+    setQuickCmd({ article: '', fournisseur: defaultFournisseur(), destination: 'Fab', date_livraison: '' });
     await Promise.all([load(), loadDetail(selected.id)]);
     onRefreshCounts();
     notify('Commande ajoutée');
@@ -991,7 +998,11 @@ export function ChantiersPage({
                         value={quickCmd.fournisseur}
                         onChange={(e) => setQuickCmd({ ...quickCmd, fournisseur: e.target.value })}
                       >
+                        <option value="">— Fournisseur —</option>
                         {config.fournisseurs.map((f) => <option key={f} value={f}>{f}</option>)}
+                        {quickCmd.fournisseur && !config.fournisseurs.includes(quickCmd.fournisseur) && (
+                          <option value={quickCmd.fournisseur}>{quickCmd.fournisseur}</option>
+                        )}
                       </select>
                       <select
                         className="select"
@@ -1001,7 +1012,7 @@ export function ChantiersPage({
                         {config.destinationsCommande.map((d) => <option key={d} value={d}>{d}</option>)}
                       </select>
                     </div>
-                    <div className="flex-between" style={{ marginTop: 8 }}>
+                    <div className="flex-between" style={{ marginTop: 8, flexWrap: 'wrap', gap: 6 }}>
                       <input
                         className="input"
                         type="date"
@@ -1009,9 +1020,19 @@ export function ChantiersPage({
                         value={quickCmd.date_livraison}
                         onChange={(e) => setQuickCmd({ ...quickCmd, date_livraison: e.target.value })}
                       />
-                      <button type="submit" className="btn btn-sm">
-                        <PackagePlus size={14} /> Ajout rapide
-                      </button>
+                      <div className="flex-row" style={{ gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setFournisseursModalOpen(true)}
+                          title="Ajouter, renommer ou supprimer des fournisseurs"
+                        >
+                          <Truck size={14} /> Gérer les fournisseurs
+                        </button>
+                        <button type="submit" className="btn btn-sm">
+                          <PackagePlus size={14} /> Ajout rapide
+                        </button>
+                      </div>
                     </div>
                   </form>
 
@@ -1370,6 +1391,30 @@ export function ChantiersPage({
         onEquipeChange={(nextEquipe, planningChanged) => {
           onEquipeChange(nextEquipe, planningChanged);
           if (planningChanged) refreshPlanningViews();
+        }}
+      />
+
+      <FournisseursManagerModal
+        open={fournisseursModalOpen}
+        fournisseurs={config.fournisseurs}
+        onClose={() => setFournisseursModalOpen(false)}
+        onFournisseursChange={(nextFournisseurs, commandesChanged) => {
+          onFournisseursChange(nextFournisseurs, commandesChanged);
+          if (commandesChanged) {
+            load();
+            if (selected) loadDetail(selected.id);
+          }
+        }}
+        onFournisseurAdded={(name) => setQuickCmd((prev) => ({ ...prev, fournisseur: name }))}
+        onFournisseurRenamed={(oldName, newName) =>
+          setQuickCmd((prev) =>
+            prev.fournisseur === oldName ? { ...prev, fournisseur: newName } : prev
+          )
+        }
+        onFournisseurDeleted={(name, cleared) => {
+          if (cleared) {
+            setQuickCmd((prev) => (prev.fournisseur === name ? { ...prev, fournisseur: '' } : prev));
+          }
         }}
       />
 
