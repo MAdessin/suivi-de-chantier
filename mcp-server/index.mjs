@@ -326,7 +326,7 @@ server.tool(
   'Crée une tâche liée optionnellement à un chantier.',
   {
     titre: z.string(),
-    type: z.string().optional().describe('Bureau, Fabrication, Pose, Devis, Prises de côte, Plans, Commande'),
+    type: z.string().optional().describe('Bureau, Fabrication, Pose'),
     statut: z.string().default('À commencer'),
     date_limite: z.string().optional().describe('Format YYYY-MM-DD'),
     chantier_id: z.number().int().optional(),

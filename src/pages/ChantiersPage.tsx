@@ -112,7 +112,7 @@ export function ChantiersPage({
   });
 
   const [quickCmd, setQuickCmd] = useState({ article: '', fournisseur: defaultFournisseur(), destination: 'Fab', date_livraison: '' });
-  const [quickTask, setQuickTask] = useState({ titre: '', type: 'Plans', date_limite: '' });
+  const [quickTask, setQuickTask] = useState({ titre: '', type: 'Bureau', date_limite: '' });
   const [fournisseursModalOpen, setFournisseursModalOpen] = useState(false);
   const [terrainModal, setTerrainModal] = useState<{
     open: boolean;
@@ -194,7 +194,7 @@ export function ChantiersPage({
       await createTache({
         chantier_id: created.id,
         titre: 'Faire les dessins',
-        type: 'Plans',
+        type: 'Bureau',
         statut: 'À commencer',
       });
       createdTask = true;
@@ -287,7 +287,7 @@ export function ChantiersPage({
       ...quickTask,
       date_limite: quickTask.date_limite || null,
     });
-    setQuickTask({ titre: '', type: 'Plans', date_limite: '' });
+    setQuickTask({ titre: '', type: 'Bureau', date_limite: '' });
     await Promise.all([load(), loadDetail(selected.id)]);
     onRefreshCounts();
     notify('Tâche ajoutée');
@@ -746,7 +746,7 @@ export function ChantiersPage({
                       checked={newForm.createDessinTask}
                       onChange={(e) => setNewForm({ ...newForm, createDessinTask: e.target.checked })}
                     />
-                    Créer automatiquement la tâche « Faire les dessins » (type Plans)
+                    Créer automatiquement la tâche « Faire les dessins » (type Bureau)
                   </label>
                   <div className="text-muted text-sm" style={{ marginTop: 4 }}>
                     Le chantier sera suivi depuis Tâches et masqué de la liste Chantiers ainsi que de « À compléter ».

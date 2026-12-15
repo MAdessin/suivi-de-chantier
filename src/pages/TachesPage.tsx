@@ -31,7 +31,7 @@ export function TachesPage({
   const [query, setQuery] = useState('');
   const [showDone, setShowDone] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
-  const [quick, setQuick] = useState({ titre: '', type: 'Devis', chantier_id: '', date_limite: '' });
+  const [quick, setQuick] = useState({ titre: '', type: 'Bureau', chantier_id: '', date_limite: '' });
   const [printingList, setPrintingList] = useState(false);
 
   const load = async () => {
@@ -64,7 +64,7 @@ export function TachesPage({
       chantier_id: quick.chantier_id ? Number(quick.chantier_id) : null,
       date_limite: quick.date_limite || null,
     });
-    setQuick({ titre: '', type: 'Devis', chantier_id: '', date_limite: '' });
+    setQuick({ titre: '', type: 'Bureau', chantier_id: '', date_limite: '' });
     await load();
     onRefreshCounts();
     setSelectedTaskId(created.id);

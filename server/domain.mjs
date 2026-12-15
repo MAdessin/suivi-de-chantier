@@ -69,10 +69,6 @@ export const TYPES_TACHE = [
   'Bureau',
   'Fabrication',
   'Pose',
-  'Devis',
-  'Prises de côte',
-  'Plans',
-  'Commande',
 ];
 
 export const STATUTS_TACHE = [

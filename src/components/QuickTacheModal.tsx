@@ -30,7 +30,7 @@ export function QuickTacheModal({
 }: QuickTacheModalProps) {
   const { notify } = useToast();
   const [titre, setTitre] = useState('');
-  const [type, setType] = useState('Prises de côte');
+  const [type, setType] = useState('Bureau');
   const [chantierId, setChantierId] = useState('');
   const [dateLimite, setDateLimite] = useState('');
   const [priorite, setPriorite] = useState('Normale');
@@ -40,7 +40,7 @@ export function QuickTacheModal({
   useEffect(() => {
     if (!open) return;
     setTitre('');
-    setType(config.typesTache.includes('Prises de côte') ? 'Prises de côte' : config.typesTache[0] || '');
+    setType(config.typesTache.includes('Bureau') ? 'Bureau' : config.typesTache[0] || '');
     setChantierId('');
     setDateLimite('');
     setPriorite('Normale');

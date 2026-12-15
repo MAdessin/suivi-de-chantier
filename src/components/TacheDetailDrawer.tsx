@@ -296,6 +296,9 @@ export function TacheDetailDrawer({
                 <span className="field-label">Type</span>
                 <select className="select" value={tache.type} onChange={(e) => patchField({ type: e.target.value })}>
                   <option value="">— Libre —</option>
+                  {tache.type && !config.typesTache.includes(tache.type) && (
+                    <option value={tache.type}>{tache.type}</option>
+                  )}
                   {config.typesTache.map((tp) => (
                     <option key={tp} value={tp}>{tp}</option>
                   ))}
